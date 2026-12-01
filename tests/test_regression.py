@@ -1,5 +1,9 @@
+import json
+import sys
+
 import pytest
 
+from taxcalcbench_pe import regression
 from taxcalcbench_pe.regression import check_grid, check_matches, match_count
 
 
@@ -125,3 +129,19 @@ def test_educator_conflict_keeps_income_limited_only_with_social_security():
     assert check_grid(actual, baseline, social_security_cases=set()) == [
         "receives-benefits, line 9: expected exact, got input_or_key_limitation"
     ]
+
+
+def test_cli_baseline_failure_reports_count_without_cell_identifiers(
+    tmp_path, monkeypatch
+):
+    report = tmp_path / "report.json"
+    report.write_text(json.dumps({"corpus_commit": "invented", "rows": []}))
+    matches = tmp_path / "matches.json"
+    matches.write_text(json.dumps({"invented-case": ["9", "11"]}))
+    monkeypatch.setattr(regression, "MATCHED_LINES", matches)
+    monkeypatch.setattr(
+        sys, "argv", ["regression", str(report), str(report), str(tmp_path)]
+    )
+    with pytest.raises(SystemExit) as exc:
+        regression.main()
+    assert str(exc.value) == "Committed baseline failed to reproduce 2 saved matches"

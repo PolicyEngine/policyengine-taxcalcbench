@@ -97,7 +97,7 @@ def main() -> None:
     rows, baseline_rows = report["rows"], baseline_report["rows"]
     if failures := check_matches(baseline_rows, baseline):
         raise SystemExit(
-            "Committed baseline no longer reproduces matches:\n" + "\n".join(failures)
+            f"Committed baseline failed to reproduce {len(failures)} saved matches"
         )
     social_security_cases = {
         case.name
