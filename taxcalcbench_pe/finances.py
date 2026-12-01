@@ -42,7 +42,8 @@ _EFFECTS = {
     # Term changes the preferential rate and the taxable-income limit on QBI.
     # The combined Schedule D gain, AGI, and EITC investment income are invariant.
     "holding period": _QBI,
-    "educator": _AGI,
+    "educator": _ADJUSTMENTS,
+    "educator with Social Security": _AGI,
     "student loan": _ADJUSTMENTS,
     "dependent care": _AGI,  # taxable unused carryover can enter 1040 line 1e
     "QBI": _QBI,
@@ -56,6 +57,12 @@ _EFFECTS = {
 def affected_by_limitation(line_number: str, reason: str) -> bool:
     """Whether a financial input limitation can affect this 1040 line."""
     return line_number in _EFFECTS[reason.split(": ", 1)[0]]
+
+
+def has_reported_social_security(return_data: dict) -> bool:
+    """Return whether a filer reports nonzero Social Security benefits."""
+    reports = _values(return_data.get("ssa_1099", {})).get("ssa_1099_grp", [])
+    return any(row.get("ssa_net_benefits") for row in reports)
 
 
 def _wages(data, people, tax_unit, reasons):
@@ -335,7 +342,13 @@ def add_finances(raw: dict, household: dict) -> list[str]:
     ):
         amount = schedule.get(prefix + "_educator_exp_amount", 0)
         if amount and not schedule.get("qualified_educator"):
-            reasons.add("educator: expense conflicts with eligibility answer")
+            # The Social Security Benefits Worksheet subtracts educator expenses.
+            kind = (
+                "educator with Social Security"
+                if has_reported_social_security(data)
+                else "educator"
+            )
+            reasons.add(f"{kind}: expense conflicts with eligibility answer")
         if schedule.get("qualified_educator"):
             p["educator_expense"] = amount
     for row in schedule.get("irs1099_g", []):

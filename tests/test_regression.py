@@ -39,7 +39,7 @@ def test_full_grid_checks_unsupported_cells_and_changed_or_omitted_reference_val
         row("35a", "unsupported", None),
         row("37", "unsupported", 0),
     ]
-    assert check_grid(actual, baseline) == [
+    assert check_grid(actual, baseline, social_security_cases=set()) == [
         "a, line 32: missing cell",
         "a, line 37: unexpected cell",
         "a, line 15: reference amount changed",
@@ -52,9 +52,9 @@ def test_full_grid_checks_unsupported_cells_and_changed_or_omitted_reference_val
 def test_rejects_duplicate_cells():
     cell = row("25d", "unsupported", 0)
     with pytest.raises(ValueError, match="Duplicate comparison cell"):
-        check_grid([cell, cell], [cell])
+        check_grid([cell, cell], [cell], social_security_cases=set())
     with pytest.raises(ValueError, match="Duplicate baseline cell"):
-        check_grid([cell], [cell, cell])
+        check_grid([cell], [cell, cell], social_security_cases=set())
 
 
 def test_accepts_only_the_documented_scoring_changes():
@@ -88,9 +88,9 @@ def test_accepts_only_the_documented_scoring_changes():
         old[2],
         row("27", "unsupported", 4, case="single-eic-non-dependent-child"),
     ]
-    assert check_grid(new, old) == []
+    assert check_grid(new, old, social_security_cases=set()) == []
     new[2] = row("29", "exact", 3)
-    assert check_grid(new, old) == [
+    assert check_grid(new, old, social_security_cases=set()) == [
         "a, line 29: expected input_or_key_limitation, got exact"
     ]
 
@@ -104,3 +104,24 @@ def test_match_count_uses_only_explicit_scored_statuses():
         row("26", "unsupported", 4),
     ]
     assert match_count(rows) == "1/2"
+
+
+def test_educator_conflict_keeps_income_limited_only_with_social_security():
+    baseline = [
+        row(
+            "9",
+            "input_or_key_limitation",
+            1,
+            case=case,
+            model_rounded=1,
+            limitations=["educator: conflict", "student loan: conflict"],
+        )
+        for case in ("wage-only", "receives-benefits")
+    ]
+    actual = [row("9", "exact", 1, case="wage-only"), baseline[1]]
+    assert (
+        check_grid(actual, baseline, social_security_cases={"receives-benefits"}) == []
+    )
+    assert check_grid(actual, baseline, social_security_cases=set()) == [
+        "receives-benefits, line 9: expected exact, got input_or_key_limitation"
+    ]

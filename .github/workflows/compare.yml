@@ -43,7 +43,8 @@ jobs:
       - name: Check the full comparison grid
         id: regression
         run: |
-          counts=$(uv run python -m taxcalcbench_pe.regression results/ty24.json "$RUNNER_TEMP/ty24-baseline.json")
+          counts=$(uv run python -m taxcalcbench_pe.regression results/ty24.json "$RUNNER_TEMP/ty24-baseline.json" \
+            .cache/tax-calc-bench/tax_calc_bench/ty24/test_data)
           printf '%s\n' "$counts" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         if: always() && hashFiles('results/ty24.json') != ''

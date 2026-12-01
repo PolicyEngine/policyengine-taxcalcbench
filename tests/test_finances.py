@@ -123,6 +123,7 @@ def test_disputed_educator_answer_is_visible_and_wages_remain_comparable():
     hh = filers()
     [reason] = add_finances(raw, hh)
     assert affected_by_limitation("11", reason)
+    assert not affected_by_limitation("9", reason)
     assert not affected_by_limitation("1a", reason)
     assert "educator_expense" not in hh["people"][0]
 
@@ -192,3 +193,18 @@ def test_qbi_limitation_keeps_independent_refundable_credits_comparable():
     assert all(
         affected_by_limitation(line, reason) for line in ("15", "16", "19", "24", "28")
     )
+
+
+def test_disputed_educator_expense_can_change_taxable_social_security_and_total_income():
+    raw = questionnaire(
+        irs1040_schedule1={"qualified_educator": False, "tp_educator_exp_amount": 200},
+        ssa_1099={
+            "ssa_1099_grp": [
+                {"ssa_who_applies_to": "taxpayer", "ssa_net_benefits": 4000}
+            ]
+        },
+    )
+    [reason] = add_finances(raw, filers())
+    assert affected_by_limitation("9", reason)
+    assert affected_by_limitation("11", reason)
+    assert not affected_by_limitation("1a", reason)

@@ -46,7 +46,7 @@ The JSON report carries the notice and both upstream canary strings in its metad
 
 ## Development
 
-CI reruns all 51 cases and uploads the JSON report as a workflow artifact. It also runs the committed baseline on the same verified fixtures, checks every case and line for status and reference-amount changes, and reports the aggregate match counts. The regression check allows the documented scoring changes for student-loan interest, QBI, and the nondependent EIC child. It preserves the [previously matching cells](taxcalcbench_pe/matched_lines.json).
+CI reruns all 51 cases and uploads the JSON report as a workflow artifact. It also runs the committed baseline on the same verified fixtures, checks every case and line for status and reference-amount changes, and reports the aggregate match counts. The regression check allows the documented scoring changes for student-loan interest, QBI, educator expenses on returns without reported Social Security benefits, and the nondependent EIC child. It preserves the [previously matching cells](taxcalcbench_pe/matched_lines.json).
 
 ```sh
 uv run ruff check .
