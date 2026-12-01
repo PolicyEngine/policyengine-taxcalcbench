@@ -8,7 +8,7 @@ from importlib.metadata import version
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from .corpus import REVISION, verified_cases
+from .corpus import EVALUATION_CANARIES, EVALUATION_NOTICE, REVISION, verified_cases
 from .finances import add_finances
 from .finances import affected_by_limitation as finance_affected
 from .households import (
@@ -138,6 +138,10 @@ def main() -> None:
         "suite": "curated" if args.curated else "full",
         "curation": focus,
         "corpus_commit": REVISION,
+        "evaluation_only": {
+            "notice": EVALUATION_NOTICE,
+            "canaries": EVALUATION_CANARIES,
+        },
         "cases": len(cases),
         "packages": {
             k: version(k)

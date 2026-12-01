@@ -28,7 +28,12 @@ jobs:
         run: |
           baseline=$(mktemp -d)
           trap 'rm -rf -- "$baseline"' EXIT
-          git archive d40099a6614bb24c27ba149470ad7e1e7574aabe | tar -x -C "$baseline"
+          baseline_revision=d40099a6614bb24c27ba149470ad7e1e7574aabe
+          if ! git cat-file -e "${baseline_revision}^{commit}"; then
+            # GitHub retains this PR ref after a squash merge and branch deletion.
+            git fetch --no-tags https://github.com/PolicyEngine/policyengine-taxcalcbench.git refs/pull/1/head
+          fi
+          git archive "$baseline_revision" | tar -x -C "$baseline"
           (
             cd "$baseline"
             "$GITHUB_WORKSPACE/.venv/bin/python" -m taxcalcbench_pe \

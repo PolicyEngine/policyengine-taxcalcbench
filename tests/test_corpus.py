@@ -1,8 +1,10 @@
 import hashlib
 import json
+import sys
 
 import pytest
 
+from taxcalcbench_pe import __main__ as runner
 from taxcalcbench_pe import corpus
 from taxcalcbench_pe.lines import LINES
 
@@ -37,3 +39,14 @@ def test_refuses_changed_reference_or_partial_roster(tmp_path, monkeypatch):
     (fixture / "extra").mkdir()
     with pytest.raises(ValueError, match="roster"):
         corpus.verified_cases(fixture)
+
+
+def test_report_carries_upstream_evaluation_notice_and_canaries(tmp_path, monkeypatch):
+    path = tmp_path / "report.json"
+    monkeypatch.setattr(sys, "argv", ["taxcalcbench_pe", "--out", str(path)])
+    monkeypatch.setattr(runner, "verified_cases", lambda fixtures: [])
+    monkeypatch.setattr(runner, "version", lambda package: "0.0")
+    runner.main()
+    metadata = json.loads(path.read_text())["evaluation_only"]
+    assert metadata["notice"] == corpus.EVALUATION_NOTICE
+    assert metadata["canaries"] == list(corpus.EVALUATION_CANARIES)
