@@ -10,6 +10,25 @@ The first figure counts returns with at least one scored line and a match on eve
 The second figure pools matching case-line cells over all scored cells. A return with more scored lines contributes more cells. The distribution shows how many target lines each return leaves unscored.
 
 <!-- CI MATCH RESULTS START -->
+
+| Figure | Before these fixes | After these fixes |
+| --- | ---: | ---: |
+| Returns with every scored line matching | 31 of 51 | 31 of 51 |
+| Matching scored case-line cells | 229 of 258 | 229 of 258 |
+
+| Unscored targets per return | Returns before | Returns after |
+| ---: | ---: | ---: |
+| 10 | 3 | 3 |
+| 11 | 1 | 1 |
+| 12 | 16 | 16 |
+| 13 | 8 | 8 |
+| 14 | 4 | 4 |
+| 15 | 7 | 7 |
+| 16 | 1 | 1 |
+| 17 | 3 | 3 |
+| 18 | 6 | 6 |
+| 19 | 2 | 2 |
+
 <!-- CI MATCH RESULTS END -->
 
 ## Run the comparison
