@@ -18,7 +18,14 @@ from .households import (
     build_household,
     limitations,
 )
-from .lines import EXTRA_VARIABLES, LINES, key_limitation, model_amount, read_expected
+from .lines import (
+    EXTRA_VARIABLES,
+    LINES,
+    case_unsupported_reason,
+    key_limitation,
+    model_amount,
+    read_expected,
+)
 from .scoring import compare_amount
 
 
@@ -52,10 +59,13 @@ def evaluate_case(case: Path) -> list[dict]:
         )
         if known := key_limitation(case.name, number):
             reasons.append(known)
+        unsupported = line.unsupported_reason or case_unsupported_reason(
+            case.name, number
+        )
         row = compare_amount(
             expected.get(number),
-            None if line.unsupported_reason else model_amount(line, result),
-            unsupported=line.unsupported_reason,
+            None if unsupported else model_amount(line, result),
+            unsupported=unsupported,
             limitations=tuple(sorted(set(reasons))),
         )
         rows.append(dict(case=case.name, line=number, label=line.label, **row))
@@ -127,7 +137,6 @@ def main() -> None:
         "tax_year": 2024,
         "suite": "curated" if args.curated else "full",
         "curation": focus,
-        "synthetic": True,
         "corpus_commit": REVISION,
         "cases": len(cases),
         "packages": {

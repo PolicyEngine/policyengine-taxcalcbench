@@ -46,7 +46,7 @@ def calculate_federal_outputs(
         tables[entity] = MicroDataFrame([row], weights=weight)
     dataset = pe.us.PolicyEngineUSDataset(
         name="TaxCalcBench",
-        description="One synthetic federal tax return",
+        description="One federal benchmark return",
         year=household["year"],
         data=pe.us.USYearData(**tables),
     )

@@ -207,6 +207,13 @@ _CONFLICTING_ANSWERS = frozenset(
 )
 
 
+def case_unsupported_reason(case_id: str, number: str) -> str | None:
+    """Identify targets whose inputs this adapter cannot represent for this case."""
+    if case_id == "single-eic-non-dependent-child" and number == "27":
+        return "The EIC qualifying child is outside the modeled dependent roster."
+    return None
+
+
 def key_limitation(case_id: str, number: str) -> str | None:
     """Name known upstream missing/conflicting facts on affected targets."""
     issues = []

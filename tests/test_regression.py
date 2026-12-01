@@ -1,4 +1,6 @@
-from taxcalcbench_pe.regression import check_matches
+import pytest
+
+from taxcalcbench_pe.regression import check_grid, check_matches, match_count
 
 
 def test_gains_cannot_offset_lost_or_newly_excluded_cells():
@@ -9,3 +11,96 @@ def test_gains_cannot_offset_lost_or_newly_excluded_cells():
         {"case": "b", "line": "12", "status": "exact"},
     ]
     assert check_matches(rows, baseline) == ["a, line 11", "b, line 11"]
+
+
+def row(line, status, reference, *, case="a", model_rounded=None, limitations=()):
+    return {
+        "case": case,
+        "line": line,
+        "status": status,
+        "reference": reference,
+        "model_rounded": model_rounded,
+        "limitations": limitations,
+    }
+
+
+def test_full_grid_checks_unsupported_cells_and_changed_or_omitted_reference_values():
+    baseline = [
+        row("1a", "exact", 1),
+        row("15", "different", 2),
+        row("24", "input_or_key_limitation", 3),
+        row("32", "unsupported", 4),
+        row("35a", "unsupported", 0),
+    ]
+    actual = [
+        row("1a", "exact", 1),
+        row("15", "different", 5),
+        row("24", "absent_reference", None),
+        row("35a", "unsupported", None),
+        row("37", "unsupported", 0),
+    ]
+    assert check_grid(actual, baseline) == [
+        "a, line 32: missing cell",
+        "a, line 37: unexpected cell",
+        "a, line 15: reference amount changed",
+        "a, line 24: reference amount changed",
+        "a, line 24: expected input_or_key_limitation, got absent_reference",
+        "a, line 35a: reference amount changed",
+    ]
+
+
+def test_rejects_duplicate_cells():
+    cell = row("25d", "unsupported", 0)
+    with pytest.raises(ValueError, match="Duplicate comparison cell"):
+        check_grid([cell, cell], [cell])
+    with pytest.raises(ValueError, match="Duplicate baseline cell"):
+        check_grid([cell], [cell, cell])
+
+
+def test_accepts_only_the_documented_scoring_changes():
+    old = [
+        row(
+            "9",
+            "input_or_key_limitation",
+            1,
+            model_rounded=1,
+            limitations=["student loan: conflict"],
+        ),
+        row(
+            "27",
+            "input_or_key_limitation",
+            2,
+            model_rounded=3,
+            limitations=["QBI: carryover"],
+        ),
+        row(
+            "29",
+            "input_or_key_limitation",
+            3,
+            model_rounded=3,
+            limitations=["QBI: carryover", "business: expenses"],
+        ),
+        row("27", "different", 4, case="single-eic-non-dependent-child"),
+    ]
+    new = [
+        row("9", "exact", 1),
+        row("27", "different", 2),
+        old[2],
+        row("27", "unsupported", 4, case="single-eic-non-dependent-child"),
+    ]
+    assert check_grid(new, old) == []
+    new[2] = row("29", "exact", 3)
+    assert check_grid(new, old) == [
+        "a, line 29: expected input_or_key_limitation, got exact"
+    ]
+
+
+def test_match_count_uses_only_explicit_scored_statuses():
+    rows = [
+        row("9", "exact", 1),
+        row("11", "different", 2),
+        row("12", "absent_reference", None),
+        row("24", "input_or_key_limitation", 3),
+        row("26", "unsupported", 4),
+    ]
+    assert match_count(rows) == "1/2"

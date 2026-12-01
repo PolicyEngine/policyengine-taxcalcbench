@@ -9,8 +9,13 @@ jobs:
   compare:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      before: ${{ steps.regression.outputs.before }}
+      after: ${{ steps.regression.outputs.after }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
@@ -19,9 +24,30 @@ jobs:
       - run: bash scripts/fetch-ty24.sh
       - run: uv run python -m pytest -q
       - run: uv run python -m taxcalcbench_pe
-      - run: uv run python -m taxcalcbench_pe.regression results/ty24.json
+      - name: Reproduce the committed baseline
+        run: |
+          baseline=$(mktemp -d)
+          trap 'rm -rf -- "$baseline"' EXIT
+          git archive d40099a6614bb24c27ba149470ad7e1e7574aabe | tar -x -C "$baseline"
+          (
+            cd "$baseline"
+            "$GITHUB_WORKSPACE/.venv/bin/python" -m taxcalcbench_pe \
+              --fixtures "$GITHUB_WORKSPACE/.cache/tax-calc-bench/tax_calc_bench/ty24/test_data" \
+              --out "$RUNNER_TEMP/ty24-baseline.json"
+          )
+      - name: Check the full comparison grid
+        id: regression
+        run: |
+          counts=$(uv run python -m taxcalcbench_pe.regression results/ty24.json "$RUNNER_TEMP/ty24-baseline.json")
+          printf '%s\n' "$counts" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         if: always() && hashFiles('results/ty24.json') != ''
         with:
           name: ty24-comparison
           path: results/ty24.json
+  match-count:
+    name: Scored matches (before ${{ needs.compare.outputs.before }}, after ${{ needs.compare.outputs.after }})
+    needs: compare
+    runs-on: ubuntu-latest
+    steps:
+      - run: ':'

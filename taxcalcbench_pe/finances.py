@@ -32,16 +32,18 @@ def _owner(people, owner):
 _PAYMENTS = {"33", "34", "35a", "37"}
 _TAX = {"24", "34", "35a", "37"}
 _CREDITS = _TAX | _PAYMENTS | {"19", "27", "28", "29", "32"}
-_QBI = _CREDITS | {"15", "16"}
-_AGI = _QBI | {"9", "10", "11", "12"}
+_TAXABLE_INCOME = _CREDITS | {"15", "16"}
+_QBI = _TAXABLE_INCOME - {"27", "29"}
+_ADJUSTMENTS = _TAXABLE_INCOME | {"10", "11", "12"}
+_AGI = _ADJUSTMENTS | {"9"}
 _EFFECTS = {
     "business": _AGI,
     "capital": _AGI,
     # Term changes the preferential rate and the taxable-income limit on QBI.
     # The combined Schedule D gain, AGI, and EITC investment income are invariant.
-    "holding period": _QBI - {"27", "29"},
+    "holding period": _QBI,
     "educator": _AGI,
-    "student loan": _AGI,
+    "student loan": _ADJUSTMENTS,
     "dependent care": _AGI,  # taxable unused carryover can enter 1040 line 1e
     "QBI": _QBI,
     "marketplace": _CREDITS,  # can change tax or a refundable credit

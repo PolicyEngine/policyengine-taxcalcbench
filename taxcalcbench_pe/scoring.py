@@ -1,4 +1,4 @@
-"""Classify one amount in a synthetic TY24 case."""
+"""Classify one amount in a TY24 benchmark case."""
 
 from decimal import ROUND_HALF_UP, Decimal
 from math import isfinite

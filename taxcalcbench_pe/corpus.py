@@ -1,4 +1,4 @@
-"""Verify and load Column Tax's synthetic 2024 cases at a fixed revision."""
+"""Verify and load Column Tax's 2024 benchmark cases at a fixed revision."""
 
 import hashlib
 import json

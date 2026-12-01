@@ -170,3 +170,25 @@ def test_1099b_checks_reported_term_without_changing_net_gain(
             not affected_by_limitation(line, reason)
             for line in ("1a", "9", "10", "11", "27", "29")
         )
+
+
+def test_disputed_student_loan_interest_keeps_total_income_comparable():
+    raw = questionnaire(
+        irs1040_schedule1={"paid_student_loan_interest": False, "student_interest": 200}
+    )
+    [reason] = add_finances(raw, filers())
+    assert reason.startswith("student loan: ")
+    assert not affected_by_limitation("9", reason)
+    assert all(
+        affected_by_limitation(line, reason) for line in ("10", "11", "15", "24")
+    )
+
+
+def test_qbi_limitation_keeps_independent_refundable_credits_comparable():
+    raw = questionnaire(irs8995a_schedulec={"prior_yr_qbi_loss_carryforward": 200})
+    [reason] = add_finances(raw, filers())
+    assert reason.startswith("QBI: ")
+    assert all(not affected_by_limitation(line, reason) for line in ("27", "29"))
+    assert all(
+        affected_by_limitation(line, reason) for line in ("15", "16", "19", "24", "28")
+    )

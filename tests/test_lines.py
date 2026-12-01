@@ -1,9 +1,11 @@
+import sys
 from types import SimpleNamespace
 
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
+from taxcalcbench_pe import __main__ as runner
 from taxcalcbench_pe.lines import LINES, key_limitation, model_amount, read_expected
 
 
@@ -68,3 +70,32 @@ def test_issue_161_quarantines_downstream_lines_but_keeps_wages_and_total_income
         assert "#161" in key_limitation(case, n)
     for n in ("1a", "9"):
         assert key_limitation(case, n) is None
+
+
+def test_non_dependent_child_case_keeps_eic_out_of_the_score(tmp_path, monkeypatch):
+    case = tmp_path / "single-eic-non-dependent-child"
+    case.mkdir()
+    # This invented return exercises the named case exception without the corpus.
+    (case / "input.json").write_text("{}")
+    (case / "output.xml").write_text(
+        "<Return><ReturnHeader><TaxYr>2024</TaxYr></ReturnHeader><ReturnData>"
+        "<IRS1040><EarnedIncomeCreditAmt>123</EarnedIncomeCreditAmt>"
+        "<WagesAmt>1</WagesAmt></IRS1040></ReturnData></Return>"
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "policyengine",
+        SimpleNamespace(us=SimpleNamespace(calculate_household=lambda **kwargs: None)),
+    )
+    monkeypatch.setattr(
+        runner, "build_household", lambda raw: {"people": [{"age": 30}]}
+    )
+    monkeypatch.setattr(runner, "limitations", lambda raw: [])
+    monkeypatch.setattr(runner, "add_finances", lambda raw, household: [])
+    monkeypatch.setattr(runner, "model_amount", lambda line, result: 1)
+    rows = {row["line"]: row for row in runner.evaluate_case(case)}
+    assert rows["27"]["status"] == "unsupported"
+    assert rows["27"]["reference"] == 123
+    assert rows["27"]["model"] is None
+    assert "qualifying child" in rows["27"]["unsupported_reason"]
+    assert rows["1a"]["status"] == "exact"
