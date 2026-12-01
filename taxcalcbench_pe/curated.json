@@ -10,7 +10,8 @@
     "source": "https://www.irs.gov/pub/irs-prior/i1040gi--2024.pdf"
   },
   "single-w2-box12-code-a-b-alaska": {
-    "question": "At the same taxable income, do both engines reproduce the IRS tax table entry for a single filer?",
+    "question": "How do the two methods compute tax at the same taxable income?",
+    "comparison": "At $17,856 of taxable income, the reference return uses the IRS Tax Table and reports $1,913. PolicyEngine US applies the 2024 single-filer marginal rates to that taxable income and reports $1,911 after rounding. Line 16 differs by $2.",
     "focus_lines": ["15", "16"],
     "source": "https://www.irs.gov/pub/irs-prior/i1040tt--2024.pdf#page=5"
   },

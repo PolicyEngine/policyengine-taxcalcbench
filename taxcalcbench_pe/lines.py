@@ -7,7 +7,6 @@ selected fixtures subject to the adapter's per-line coverage checks.
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any
 from xml.etree import ElementTree
 
@@ -174,27 +173,27 @@ def model_amount(line: Line, result: Any) -> float:
     return float(getattr(result.tax_unit, variable))
 
 
-def read_expected(xml_path: Path) -> dict[str, int]:
+def read_expected(xml_bytes: bytes, *, source: str = "output.xml") -> dict[str, int]:
     """Read explicitly reported dollar amounts from the TY24 reference return."""
-    root = ElementTree.parse(xml_path).getroot()
+    root = ElementTree.fromstring(xml_bytes)
     forms = root.findall("ReturnData/IRS1040")
     if (
         root.tag != "Return"
         or root.findtext("ReturnHeader/TaxYr") != "2024"
         or len(forms) != 1
     ):
-        raise ValueError(f"Expected one TY24 Form 1040 in {xml_path}")
+        raise ValueError(f"Expected one TY24 Form 1040 in {source}")
     expected = {}
     for line in LINES:
         elements = forms[0].findall(line.xml_tag)
         if not elements:
             continue
         if len(elements) != 1:
-            raise ValueError(f"Duplicate {line.xml_tag} in {xml_path}")
+            raise ValueError(f"Duplicate {line.xml_tag} in {source}")
         try:
             expected[line.number] = int(elements[0].text or "")
         except ValueError as error:
-            raise ValueError(f"Invalid {line.xml_tag} in {xml_path}") from error
+            raise ValueError(f"Invalid {line.xml_tag} in {source}") from error
     return expected
 
 

@@ -36,6 +36,73 @@ _TAXABLE_INCOME = _CREDITS | {"15", "16"}
 _QBI = _TAXABLE_INCOME - {"27", "29"}
 _ADJUSTMENTS = _TAXABLE_INCOME | {"10", "11", "12"}
 _AGI = _ADJUSTMENTS | {"9"}
+# Form 8962 Part II line 26 flows to Schedule 3 line 9. Part III line
+# 29 flows to Schedule 2 line 1a. The deduction routes follow Form 7206
+# line 14 and Schedule A lines 1–4 (see the Form 8962 instructions).
+_MARKETPLACE_ROUTES = {
+    "1a": (),  # W-2 box 1 precedes reconciliation.
+    "9": (
+        "taxable Social Security",
+    ),  # 1040 line 6b worksheet deducts Schedule 1 line 17.
+    "10": ("self-employed premiums",),  # Form 7206 → Schedule 1 lines 17 and 26.
+    "11": ("self-employed premiums",),  # 1040 line 9 minus line 10.
+    "12": (
+        "itemized premiums",
+    ),  # Schedule A medical expenses and AGI floor → line 17.
+    "15": ("self-employed premiums", "itemized premiums"),  # 1040 lines 11–15.
+    "16": ("self-employed premiums", "itemized premiums"),  # Tax on line 15.
+    "19": (
+        "repayment",
+        "self-employed premiums",
+        "itemized premiums",
+    ),  # Schedule 8812 Worksheet A uses 1040 line 18.
+    "24": (
+        "repayment",
+        "self-employed premiums",
+        "itemized premiums",
+    ),  # 1040 lines 17–24.
+    "25d": (),  # Withholding is separate from advance PTC.
+    "26": (),  # Estimated payments and prior-year credit are separate from PTC.
+    "27": ("self-employed premiums",),  # EIC Worksheet uses AGI, not tax or payments.
+    "28": (
+        "repayment",
+        "self-employed premiums",
+        "itemized premiums",
+    ),  # Schedule 8812 uses unused line 19 credit.
+    "29": (
+        "self-employed premiums",
+    ),  # Form 8863 lines 2–8 use MAGI, not tax or payments.
+    "32": (
+        "net credit",
+        "repayment",
+        "self-employed premiums",
+        "itemized premiums",
+    ),  # Schedule 3 lines 9/15; 1040 lines 27–31.
+    "33": (
+        "net credit",
+        "repayment",
+        "self-employed premiums",
+        "itemized premiums",
+    ),  # 1040 line 32 → payments.
+    "34": (
+        "net credit",
+        "repayment",
+        "self-employed premiums",
+        "itemized premiums",
+    ),  # 1040 payments minus line 24.
+    "35a": (
+        "net credit",
+        "repayment",
+        "self-employed premiums",
+        "itemized premiums",
+    ),  # Refund of the line 34 overpayment.
+    "37": (
+        "net credit",
+        "repayment",
+        "self-employed premiums",
+        "itemized premiums",
+    ),  # 1040 line 24 minus payments.
+}
 _EFFECTS = {
     "business": _AGI,
     "capital": _AGI,
@@ -47,7 +114,6 @@ _EFFECTS = {
     "student loan": _ADJUSTMENTS,
     "dependent care": _AGI,  # taxable unused carryover can enter 1040 line 1e
     "QBI": _QBI,
-    "marketplace": _CREDITS,  # can change tax or a refundable credit
     "uncollected FICA": _TAX,
     "excess FICA": _PAYMENTS | {"32"},
     "estimated payment": _PAYMENTS | {"26"},
@@ -56,7 +122,10 @@ _EFFECTS = {
 
 def affected_by_limitation(line_number: str, reason: str) -> bool:
     """Whether a financial input limitation can affect this 1040 line."""
-    return line_number in _EFFECTS[reason.split(": ", 1)[0]]
+    kind, detail = reason.split(": ", 1)
+    if kind == "marketplace":
+        return detail in _MARKETPLACE_ROUTES[line_number]
+    return line_number in _EFFECTS[kind]
 
 
 def has_reported_social_security(return_data: dict) -> bool:
@@ -385,8 +454,34 @@ def add_finances(raw: dict, household: dict) -> list[str]:
     )
     if care.get("carryover") or care.get("forfeited"):
         reasons.add("dependent care: prior-year carryover or forfeiture")
-    if data.get("irs8962", {}).get("received_1095a"):
-        reasons.add("marketplace: advance premium tax credit reconciliation")
+    if any((w2.get("dependent_care_benefits") or 0) > 0 for w2 in data.get("w2", [])):
+        # Form 2441 lines 12–26 can put taxable box 10 benefits on 1040 line 1e.
+        # The locked model's employer benefit input only applies to the care credit.
+        reasons.add("dependent care: W-2 box 10 benefit needs Form 2441 reconciliation")
+
+    marketplace = data.get("irs8962", {})
+    if marketplace.get("received_1095a"):
+        annual = (
+            marketplace.get("full_year_coverage_1095a")
+            and not marketplace.get("share_policy_alt_calc")
+            and not marketplace.get("married_in_tax_year")
+        )
+        # A zero annual amount is meaningful only when the annual figures apply.
+        may_repay = not annual or marketplace.get("annual_advanced_ptc") != 0
+        may_claim = not annual or marketplace.get("annual_premium") != 0
+        if may_repay:
+            reasons.add("marketplace: repayment")
+        if may_claim:
+            reasons.add("marketplace: net credit")
+        if may_repay or may_claim:
+            if data.get("will_itemize"):
+                reasons.add("marketplace: itemized premiums")
+            if any(
+                b.get("se_health_insurance") for b in data.get("irs1040_schedulec", [])
+            ):
+                reasons.add("marketplace: self-employed premiums")
+                if has_reported_social_security(data):
+                    reasons.add("marketplace: taxable Social Security")
     form = data["irs1040"]
     if any(
         form.get(f"estimated_tax_payment_{i}") for i in range(1, 5)

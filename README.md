@@ -1,6 +1,16 @@
 # PolicyEngine US × TaxCalcBench
 
-Run PolicyEngine US on the 51 federal benchmark returns in Column Tax’s 2024 TaxCalcBench dataset and compare individual Form 1040 lines with the supplied e-file XML. The comparison covers selected filing situations. Each case has equal standing and carries no population weight.
+Run PolicyEngine US on the 51 federal benchmark returns in Column Tax’s 2024 TaxCalcBench dataset and compare individual Form 1040 lines with the supplied e-file XML. The comparison covers selected filing situations. The cases carry no population weights.
+
+
+## Match results
+
+The first figure counts returns with at least one scored line and a match on every scored line. Returns with no scored lines stay in the denominator and do not count as matches. Column Tax’s strict figure requires a match on every evaluated line, while this figure uses only scored lines. [Upstream TY24 metrics](https://github.com/column-tax/tax-calc-bench/blob/fdfe0db992ae9033f5b8b942633181a3596da64c/README.md)
+
+The second figure pools matching case-line cells over all scored cells. A return with more scored lines contributes more cells. The distribution shows how many target lines each return leaves unscored.
+
+<!-- CI MATCH RESULTS START -->
+<!-- CI MATCH RESULTS END -->
 
 ## Run the comparison
 
@@ -12,11 +22,13 @@ bash scripts/fetch-ty24.sh
 uv run python -m taxcalcbench_pe
 ```
 
-The runner verifies both source files for every case against [the checksum manifest](taxcalcbench_pe/ty24_manifest.json). It prints counts by line and writes the case-level results to `results/ty24.json`. Use `--fixtures PATH` for an existing TY24 dataset checkout and `--out PATH` to choose the report location. The report includes the TaxCalcBench commit and installed PolicyEngine package versions.
+The runner verifies both source files for every case against [the checksum manifest](taxcalcbench_pe/ty24_manifest.json). It prints return-level and pooled match counts, the distribution of unscored lines, and counts by line. It writes the case-level results to `results/ty24.json`. Use `--fixtures PATH` for an existing TY24 dataset checkout and `--out PATH` to choose the report location. The report includes the TaxCalcBench commit and installed PolicyEngine package versions.
 
 ## Compare five starter cases
 
 Run `uv run python -m taxcalcbench_pe --curated` for a smaller set that two engines can compare by hand. The [case list](taxcalcbench_pe/curated.json) pairs each return with a question, the relevant Form 1040 lines and the 2024 IRS instructions. It covers wages plus unemployment, an older couple’s standard deduction, the IRS tax table, the excess business loss limit and a stock sale with conflicting holding-period information. The runner writes all 19 line results for each case to `results/ty24-curated.json`. The full 51-case suite remains the default.
+
+At $17,856 of taxable income, the reference return uses the IRS Tax Table and reports $1,913. PolicyEngine US applies the 2024 single-filer marginal rates to that taxable income and reports $1,911 after rounding. Line 16 differs by $2. [2024 IRS Tax Table](https://www.irs.gov/pub/irs-prior/i1040tt--2024.pdf#page=5)
 
 ## Read the results
 
@@ -34,7 +46,7 @@ Each row identifies a case and a Form 1040 line, the reference amount when prese
 
 ## Trace a difference
 
-[Households](taxcalcbench_pe/households.py) and [finances](taxcalcbench_pe/finances.py) translate the questionnaire into model inputs. The [line definitions](taxcalcbench_pe/lines.py) identify the PolicyEngine variables and the corresponding Form 1040 XML element. The runner checks fixture hashes before calculation and parses reference amounts afterward. Case names identify known scoring limitations. They never determine a model input.
+[Households](taxcalcbench_pe/households.py) and [finances](taxcalcbench_pe/finances.py) translate the questionnaire into model inputs. The [line definitions](taxcalcbench_pe/lines.py) identify the PolicyEngine variables and the corresponding Form 1040 XML element. The runner uses the checksum-verified questionnaire bytes for the calculation and parses the checksum-verified XML bytes afterward. Case names identify known scoring limitations. They never determine a model input.
 
 For a difference, inspect the questionnaire and adapter, trace the first differing line, then check the 2024 form instructions. A later line can inherit an earlier difference. Model scope, elections, filing-table conventions and reference errors can all affect a comparison. The [upstream issue on contradictory answers](https://github.com/column-tax/tax-calc-bench/issues/161) and [missing marketplace data](https://github.com/column-tax/tax-calc-bench/issues/66) describe two examples.
 
@@ -46,7 +58,11 @@ The JSON report carries the notice and both upstream canary strings in its metad
 
 ## Development
 
-CI reruns all 51 cases and uploads the JSON report as a workflow artifact. It also runs the committed baseline on the same verified fixtures, checks every case and line for status and reference-amount changes, and reports the aggregate match counts. The regression check allows the documented scoring changes for student-loan interest, QBI, educator expenses on returns without reported Social Security benefits, and the nondependent EIC child. It preserves the [previously matching cells](taxcalcbench_pe/matched_lines.json).
+- Earlier scoring changes cover student-loan interest, QBI, educator expenses on returns without reported Social Security benefits, and the nondependent EIC child.
+- Form 1095-A limits only lines reachable through Form 8962 reconciliation. It leaves EIC and refundable AOTC comparable unless a related self-employed health-insurance deduction can change AGI.
+- Positive W-2 box 10 benefits flag the lines that Form 2441 reconciliation can affect, starting with total income if benefits reach Form 1040 line 1e.
+
+CI reruns all cases on the same verified fixtures and uploads the case-level JSON report when it exists, including after a failed check. It compares the complete grid with the prior head for status, reference amount, and rounded model amount. The [previously matching cells](taxcalcbench_pe/matched_lines.json) anchor the baseline. CI reports aggregate failure counts.
 
 ```sh
 uv run ruff check .

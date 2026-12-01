@@ -5,6 +5,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from taxcalcbench_pe.finances import add_finances, affected_by_limitation
+from taxcalcbench_pe.lines import LINES
 
 
 def questionnaire(**forms):
@@ -207,4 +208,69 @@ def test_disputed_educator_expense_can_change_taxable_social_security_and_total_
     [reason] = add_finances(raw, filers())
     assert affected_by_limitation("9", reason)
     assert affected_by_limitation("11", reason)
+    assert not affected_by_limitation("1a", reason)
+
+
+def test_marketplace_reconciliation_keeps_refundable_credits_scored_until_agi_can_change():
+    market = {"received_1095a": True}
+    wages = [{"who_applies_to": "taxpayer", "wages": 25000}]
+    ordinary = questionnaire(irs8962=market, w2=wages)
+    reasons = add_finances(ordinary, filers())
+    assert {
+        line.number
+        for line in LINES
+        if any(affected_by_limitation(line.number, reason) for reason in reasons)
+    } == {"19", "24", "28", "32", "33", "34", "35a", "37"}
+
+    itemizes = questionnaire(irs8962=market, w2=wages, will_itemize=True)
+    for number in ("27", "29"):
+        assert not any(
+            affected_by_limitation(number, reason)
+            for reason in add_finances(itemizes, filers())
+        )
+    assert any(
+        affected_by_limitation("12", reason)
+        for reason in add_finances(itemizes, filers())
+    )
+
+    self_employed = questionnaire(
+        irs8962=market,
+        w2=wages,
+        irs1040_schedulec=[{"who_applies_to": "taxpayer", "se_health_insurance": 3000}],
+    )
+    reasons = add_finances(self_employed, filers())
+    for number in ("10", "11", "27", "29"):
+        assert any(affected_by_limitation(number, reason) for reason in reasons)
+    assert not any(affected_by_limitation("9", reason) for reason in reasons)
+    self_employed["input"]["return_data"]["ssa_1099"] = {
+        "ssa_1099_grp": [{"ssa_who_applies_to": "taxpayer", "ssa_net_benefits": 8000}]
+    }
+    assert any(
+        affected_by_limitation("9", reason)
+        for reason in add_finances(self_employed, filers())
+    )
+
+
+def test_marketplace_full_year_without_advance_credit_only_has_net_credit_route():
+    raw = questionnaire(
+        irs8962={
+            "received_1095a": True,
+            "full_year_coverage_1095a": True,
+            "annual_advanced_ptc": 0,
+            "annual_premium": 100,
+        }
+    )
+    assert add_finances(raw, filers()) == ["marketplace: net credit"]
+
+
+def test_positive_w2_box_10_marks_taxable_care_benefits_without_limiting_box_1():
+    raw = questionnaire(
+        w2=[{"who_applies_to": "taxpayer", "dependent_care_benefits": 5000}]
+    )
+    [reason] = add_finances(raw, filers())
+    assert "box 10" in reason
+    assert all(
+        affected_by_limitation(number, reason)
+        for number in ("9", "11", "24", "27", "29")
+    )
     assert not affected_by_limitation("1a", reason)

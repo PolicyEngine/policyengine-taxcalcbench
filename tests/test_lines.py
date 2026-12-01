@@ -6,6 +6,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from taxcalcbench_pe import __main__ as runner
+from taxcalcbench_pe.corpus import VerifiedCase
 from taxcalcbench_pe.lines import LINES, key_limitation, model_amount, read_expected
 
 
@@ -20,7 +21,7 @@ def test_omitted_zero_and_schedule_values_are_distinct(tmp_path):
         "<IRS1040><TaxAmt>0</TaxAmt><AdjustedGrossIncomeAmt>-50</AdjustedGrossIncomeAmt>"
         "</IRS1040><Schedule><WagesAmt>250</WagesAmt></Schedule></ReturnData></Return>"
     )
-    assert read_expected(path) == {"11": -50, "16": 0}
+    assert read_expected(path.read_bytes()) == {"11": -50, "16": 0}
 
 
 @pytest.mark.parametrize("bad_amount", ["", "garbage", "1.7", "NaN"])
@@ -31,7 +32,7 @@ def test_malformed_reference_is_an_error(tmp_path, bad_amount):
         f"<IRS1040><TaxAmt>{bad_amount}</TaxAmt></IRS1040></ReturnData></Return>"
     )
     with pytest.raises(ValueError, match="TaxAmt"):
-        read_expected(path)
+        read_expected(path.read_bytes())
 
 
 @given(
@@ -50,6 +51,8 @@ def test_reclassifying_losses_preserves_adjusted_gross_income(gross, loss, adjus
             adjusted_gross_income=gross - loss - adjustments,
         ),
     )
+    assert model_amount(line("9"), result) == gross - loss
+    assert model_amount(line("10"), result) == adjustments
     assert model_amount(line("9"), result) - model_amount(
         line("10"), result
     ) == model_amount(line("11"), result)
@@ -72,15 +75,14 @@ def test_issue_161_quarantines_downstream_lines_but_keeps_wages_and_total_income
         assert key_limitation(case, n) is None
 
 
-def test_non_dependent_child_case_keeps_eic_out_of_the_score(tmp_path, monkeypatch):
-    case = tmp_path / "single-eic-non-dependent-child"
-    case.mkdir()
+def test_non_dependent_child_case_keeps_eic_out_of_the_score(monkeypatch):
     # This invented return exercises the named case exception without the corpus.
-    (case / "input.json").write_text("{}")
-    (case / "output.xml").write_text(
-        "<Return><ReturnHeader><TaxYr>2024</TaxYr></ReturnHeader><ReturnData>"
-        "<IRS1040><EarnedIncomeCreditAmt>123</EarnedIncomeCreditAmt>"
-        "<WagesAmt>1</WagesAmt></IRS1040></ReturnData></Return>"
+    case = VerifiedCase(
+        "single-eic-non-dependent-child",
+        b"{}",
+        b"<Return><ReturnHeader><TaxYr>2024</TaxYr></ReturnHeader><ReturnData>"
+        b"<IRS1040><EarnedIncomeCreditAmt>123</EarnedIncomeCreditAmt>"
+        b"<WagesAmt>1</WagesAmt></IRS1040></ReturnData></Return>",
     )
     monkeypatch.setitem(
         sys.modules,

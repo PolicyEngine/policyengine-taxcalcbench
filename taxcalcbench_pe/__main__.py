@@ -8,7 +8,13 @@ from importlib.metadata import version
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from .corpus import EVALUATION_CANARIES, EVALUATION_NOTICE, REVISION, verified_cases
+from .corpus import (
+    EVALUATION_CANARIES,
+    EVALUATION_NOTICE,
+    REVISION,
+    VerifiedCase,
+    verified_cases,
+)
 from .finances import add_finances
 from .finances import affected_by_limitation as finance_affected
 from .households import (
@@ -26,14 +32,14 @@ from .lines import (
     model_amount,
     read_expected,
 )
-from .scoring import compare_amount
+from .scoring import compare_amount, return_summary
 
 
-def evaluate_case(case: Path) -> list[dict]:
+def evaluate_case(case: VerifiedCase) -> list[dict]:
     """Calculate the household before loading its reference return."""
     import policyengine as pe
 
-    raw = json.loads((case / "input.json").read_text())
+    raw = json.loads(case.input_json)
     household = build_household(raw)
     family_limits = limitations(raw)
     finance_limits = add_finances(raw, household)
@@ -47,7 +53,7 @@ def evaluate_case(case: Path) -> list[dict]:
         result = pe.us.calculate_household(
             **household, extra_variables=list(EXTRA_VARIABLES)
         )
-    expected = read_expected(case / "output.xml")
+    expected = read_expected(case.output_xml, source=f"{case.name}/output.xml")
     rows = []
     for line in LINES:
         number = line.number
@@ -74,8 +80,14 @@ def evaluate_case(case: Path) -> list[dict]:
 
 def summarize(rows: list[dict]) -> dict:
     """Count statuses and disclose the denominator for each target line."""
+    statuses = Counter(row["status"] for row in rows)
     return {
-        "statuses": dict(sorted(Counter(r["status"] for r in rows).items())),
+        "returns": return_summary(rows),
+        "scored_cells": {
+            "exact": statuses["exact"],
+            "scored": statuses["exact"] + statuses["different"],
+        },
+        "statuses": dict(sorted(statuses.items())),
         "absent_reference_diagnostics": {
             "eligible": sum(
                 r["status"] == "absent_reference" and not r["limitations"] for r in rows

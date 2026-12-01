@@ -1,5 +1,6 @@
 """Classify one amount in a TY24 benchmark case."""
 
+from collections import Counter, defaultdict
 from decimal import ROUND_HALF_UP, Decimal
 from math import isfinite
 
@@ -39,4 +40,23 @@ def compare_amount(
         "status": status,
         "unsupported_reason": unsupported,
         "limitations": list(limitations),
+    }
+
+
+def return_summary(rows: list[dict]) -> dict:
+    """Count returns with at least one scored line and only exact scored lines."""
+    by_case = defaultdict(Counter)
+    for row in rows:
+        by_case[row["case"]][row["status"]] += 1
+
+    unscored = Counter()
+    exact = 0
+    for counts in by_case.values():
+        scored = counts["exact"] + counts["different"]
+        unscored[counts.total() - scored] += 1
+        exact += scored > 0 and counts["different"] == 0
+    return {
+        "all_scored_exact": exact,
+        "returns": len(by_case),
+        "unscored_lines_distribution": dict(sorted(unscored.items())),
     }

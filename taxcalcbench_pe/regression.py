@@ -5,15 +5,14 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from .corpus import verified_cases
-from .finances import has_reported_social_security
+from .scoring import return_summary
 
 MATCHED_LINES = Path(__file__).with_name("matched_lines.json")
 
-# Only these scoring changes are allowed relative to the baseline commit.
-_RELEASED_LIMITATIONS = {"9": ("student loan: ",), "27": ("QBI: ",), "29": ("QBI: ",)}
 
-
+# Allowed status or rounded-amount changes for this pin: none. The two
+# marketplace cases omit lines 27 and 29 in XML, and no W-2 in the pinned
+# suite reports positive box 10 benefits. Only limitation explanations change.
 def check_matches(rows: list[dict], baseline: dict[str, list[str]]) -> list[str]:
     """Identify previously matching cells that changed or disappeared."""
     matches = {(row["case"], row["line"]) for row in rows if row["status"] == "exact"}
@@ -35,25 +34,7 @@ def _index_rows(rows: list[dict], report_name: str) -> dict[tuple[str, str], dic
     return indexed
 
 
-def _expected_status(row: dict, social_security_cases: set[str]) -> str:
-    if (row["case"], row["line"]) == ("single-eic-non-dependent-child", "27"):
-        return "unsupported"
-    prefixes = _RELEASED_LIMITATIONS.get(row["line"], ())
-    if row["line"] == "9" and row["case"] not in social_security_cases:
-        prefixes += ("educator: ",)
-    if (
-        row["status"] == "input_or_key_limitation"
-        and prefixes
-        and row["limitations"]
-        and all(reason.startswith(prefixes) for reason in row["limitations"])
-    ):
-        return "exact" if row["model_rounded"] == row["reference"] else "different"
-    return row["status"]
-
-
-def check_grid(
-    rows: list[dict], baseline_rows: list[dict], *, social_security_cases: set[str]
-) -> list[str]:
+def check_grid(rows: list[dict], baseline_rows: list[dict]) -> list[str]:
     """Check every cell, including explicit amounts on unsupported lines."""
     actual = _index_rows(rows, "comparison")
     baseline = _index_rows(baseline_rows, "baseline")
@@ -72,7 +53,9 @@ def check_grid(
         after = actual[case, line]
         if before["reference"] != after["reference"]:
             failures.append(f"{case}, line {line}: reference amount changed")
-        expected = _expected_status(before, social_security_cases)
+        if before["model_rounded"] != after["model_rounded"]:
+            failures.append(f"{case}, line {line}: rounded model amount changed")
+        expected = before["status"]
         if after["status"] != expected:
             failures.append(
                 f"{case}, line {line}: expected {expected}, got {after['status']}"
@@ -99,19 +82,17 @@ def main() -> None:
         raise SystemExit(
             f"Committed baseline failed to reproduce {len(failures)} saved matches"
         )
-    social_security_cases = {
-        case.name
-        for case in verified_cases(Path(sys.argv[3]))
-        if has_reported_social_security(
-            json.loads((case / "input.json").read_text())["input"]["return_data"]
-        )
-    }
-    if failures := check_grid(
-        rows, baseline_rows, social_security_cases=social_security_cases
-    ):
+    if failures := check_grid(rows, baseline_rows):
         raise SystemExit(f"Comparison grid failed {len(failures)} checks")
-    print(f"before={match_count(baseline_rows)}")
-    print(f"after={match_count(rows)}")
+    for label, report_rows in (("before", baseline_rows), ("after", rows)):
+        returns = return_summary(report_rows)
+        print(f"{label}_returns={returns['all_scored_exact']}/{returns['returns']}")
+        print(f"{label}_cells={match_count(report_rows)}")
+        distribution = ",".join(
+            f"{lines}:{count}"
+            for lines, count in returns["unscored_lines_distribution"].items()
+        )
+        print(f"{label}_unscored={distribution}")
 
 
 if __name__ == "__main__":

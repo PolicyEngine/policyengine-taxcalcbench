@@ -43,7 +43,7 @@ def test_full_grid_checks_unsupported_cells_and_changed_or_omitted_reference_val
         row("35a", "unsupported", None),
         row("37", "unsupported", 0),
     ]
-    assert check_grid(actual, baseline, social_security_cases=set()) == [
+    assert check_grid(actual, baseline) == [
         "a, line 32: missing cell",
         "a, line 37: unexpected cell",
         "a, line 15: reference amount changed",
@@ -56,47 +56,9 @@ def test_full_grid_checks_unsupported_cells_and_changed_or_omitted_reference_val
 def test_rejects_duplicate_cells():
     cell = row("25d", "unsupported", 0)
     with pytest.raises(ValueError, match="Duplicate comparison cell"):
-        check_grid([cell, cell], [cell], social_security_cases=set())
+        check_grid([cell, cell], [cell])
     with pytest.raises(ValueError, match="Duplicate baseline cell"):
-        check_grid([cell], [cell, cell], social_security_cases=set())
-
-
-def test_accepts_only_the_documented_scoring_changes():
-    old = [
-        row(
-            "9",
-            "input_or_key_limitation",
-            1,
-            model_rounded=1,
-            limitations=["student loan: conflict"],
-        ),
-        row(
-            "27",
-            "input_or_key_limitation",
-            2,
-            model_rounded=3,
-            limitations=["QBI: carryover"],
-        ),
-        row(
-            "29",
-            "input_or_key_limitation",
-            3,
-            model_rounded=3,
-            limitations=["QBI: carryover", "business: expenses"],
-        ),
-        row("27", "different", 4, case="single-eic-non-dependent-child"),
-    ]
-    new = [
-        row("9", "exact", 1),
-        row("27", "different", 2),
-        old[2],
-        row("27", "unsupported", 4, case="single-eic-non-dependent-child"),
-    ]
-    assert check_grid(new, old, social_security_cases=set()) == []
-    new[2] = row("29", "exact", 3)
-    assert check_grid(new, old, social_security_cases=set()) == [
-        "a, line 29: expected input_or_key_limitation, got exact"
-    ]
+        check_grid([cell], [cell, cell])
 
 
 def test_match_count_uses_only_explicit_scored_statuses():
@@ -110,25 +72,19 @@ def test_match_count_uses_only_explicit_scored_statuses():
     assert match_count(rows) == "1/2"
 
 
-def test_educator_conflict_keeps_income_limited_only_with_social_security():
-    baseline = [
-        row(
-            "9",
-            "input_or_key_limitation",
-            1,
-            case=case,
-            model_rounded=1,
-            limitations=["educator: conflict", "student loan: conflict"],
-        )
-        for case in ("wage-only", "receives-benefits")
-    ]
-    actual = [row("9", "exact", 1, case="wage-only"), baseline[1]]
-    assert (
-        check_grid(actual, baseline, social_security_cases={"receives-benefits"}) == []
-    )
-    assert check_grid(actual, baseline, social_security_cases=set()) == [
-        "receives-benefits, line 9: expected exact, got input_or_key_limitation"
-    ]
+@pytest.mark.parametrize(
+    ("status", "reference", "old", "new"),
+    [
+        ("different", 1, 2, 500),
+        ("absent_reference", None, 0, 100),
+    ],
+)
+def test_rounded_amount_drift_fails_even_when_status_is_unchanged(
+    status, reference, old, new
+):
+    before = row("9", status, reference, model_rounded=old)
+    after = before | {"model_rounded": new}
+    assert check_grid([after], [before]) == ["a, line 9: rounded model amount changed"]
 
 
 def test_cli_baseline_failure_reports_count_without_cell_identifiers(
@@ -139,9 +95,7 @@ def test_cli_baseline_failure_reports_count_without_cell_identifiers(
     matches = tmp_path / "matches.json"
     matches.write_text(json.dumps({"invented-case": ["9", "11"]}))
     monkeypatch.setattr(regression, "MATCHED_LINES", matches)
-    monkeypatch.setattr(
-        sys, "argv", ["regression", str(report), str(report), str(tmp_path)]
-    )
+    monkeypatch.setattr(sys, "argv", ["regression", str(report), str(report)])
     with pytest.raises(SystemExit) as exc:
         regression.main()
     assert str(exc.value) == "Committed baseline failed to reproduce 2 saved matches"

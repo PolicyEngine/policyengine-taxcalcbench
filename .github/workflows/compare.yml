@@ -10,8 +10,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
-      before: ${{ steps.regression.outputs.before }}
-      after: ${{ steps.regression.outputs.after }}
+      before_returns: ${{ steps.regression.outputs.before_returns }}
+      before_cells: ${{ steps.regression.outputs.before_cells }}
+      before_unscored: ${{ steps.regression.outputs.before_unscored }}
+      after_returns: ${{ steps.regression.outputs.after_returns }}
+      after_cells: ${{ steps.regression.outputs.after_cells }}
+      after_unscored: ${{ steps.regression.outputs.after_unscored }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,7 +32,7 @@ jobs:
         run: |
           baseline=$(mktemp -d)
           trap 'rm -rf -- "$baseline"' EXIT
-          baseline_revision=d40099a6614bb24c27ba149470ad7e1e7574aabe
+          baseline_revision=3b8d3ab17b4cf792535d7eb45fbb2e92e1f5b18e
           if ! git cat-file -e "${baseline_revision}^{commit}"; then
             # GitHub retains this PR ref after a squash merge and branch deletion.
             git fetch --no-tags https://github.com/PolicyEngine/policyengine-taxcalcbench.git refs/pull/1/head
@@ -43,8 +47,7 @@ jobs:
       - name: Check the full comparison grid
         id: regression
         run: |
-          counts=$(uv run python -m taxcalcbench_pe.regression results/ty24.json "$RUNNER_TEMP/ty24-baseline.json" \
-            .cache/tax-calc-bench/tax_calc_bench/ty24/test_data)
+          counts=$(uv run python -m taxcalcbench_pe.regression results/ty24.json "$RUNNER_TEMP/ty24-baseline.json")
           printf '%s\n' "$counts" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         if: always() && hashFiles('results/ty24.json') != ''
@@ -52,7 +55,10 @@ jobs:
           name: ty24-comparison
           path: results/ty24.json
   match-count:
-    name: Scored matches (before ${{ needs.compare.outputs.before }}, after ${{ needs.compare.outputs.after }})
+    name: >-
+      Matches (returns ${{ needs.compare.outputs.before_returns }} to ${{ needs.compare.outputs.after_returns }};
+      cells ${{ needs.compare.outputs.before_cells }} to ${{ needs.compare.outputs.after_cells }};
+      unscored before ${{ needs.compare.outputs.before_unscored }} after ${{ needs.compare.outputs.after_unscored }})
     needs: compare
     runs-on: ubuntu-latest
     steps:
