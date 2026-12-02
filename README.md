@@ -75,6 +75,19 @@ The locked PolicyEngine 6.20.2 bundle runs the US model at 2.2.2. Column Tax say
 
 The JSON report carries the notice and both upstream canary strings in its metadata. [Upstream evaluation-only notice](https://github.com/column-tax/tax-calc-bench/blob/fdfe0db992ae9033f5b8b942633181a3596da64c/README.md#evaluation-only-do-not-use-for-training)
 
+## Run the TY25 federal and California comparison
+
+Install the locked dependencies, then run the TY25 comparison.
+
+```sh
+bash scripts/fetch-ty25.sh
+uv run python -m taxcalcbench_pe.ty25
+```
+
+The runner checks the 10 federal and 10 California cases and writes `results/ty25.json`. Use `--fixtures PATH` for an existing TY25 checkout and `--out PATH` for a different report path. The California cases use the Form 540 answer key. The current-year documents and questionnaire supply tax inputs. The prior-year Form 1040 supplies identity only.
+
+The TY25 report uses `exact` and `different` for comparable model amounts, `absent_reference` for an omitted XML amount, and `unsupported` for targets outside this pass. `input_echo` reports withholding or estimated payments from the source inputs and is excluded from model match counts. `missing_input` identifies missing facts or form calculations, `unsupported_treatment` identifies a rule outside model coverage, and `ambiguous_source` identifies conflicting source facts. The tax-table flag marks the taxable-income range where table lookup may differ from model rate schedules. See the [TY25 facts schema](taxcalcbench_pe/ty25/FACTS.md).
+
 ## Development
 
 - Earlier scoring changes cover student-loan interest, QBI, educator expenses on returns without reported Social Security benefits, and the nondependent EIC child.
