@@ -23,7 +23,7 @@ def test_adapt_all_cases_from_input_directory_only(fixture_root, tmp_path):
     for case in cases:
         isolated = tmp_path / case.name / "input"
         copytree(case.directory / "input", isolated)
-        household, limitations, echoes = runner.adapt_case(
+        household, limitations, echoes, _ = runner.adapt_case(
             input_files(isolated), case.jurisdiction
         )
         assert household["year"] == 2025
@@ -39,7 +39,7 @@ def test_single_record_and_household_api_agree(fixture_root):
     from taxcalcbench_pe.model import calculate_federal_outputs
 
     case = fixture_root / "ty25-us-006" / "input"
-    household, _, _ = runner.adapt_case(input_files(case), "us")
+    household, _, _, _ = runner.adapt_case(input_files(case), "us")
     assert len(household["people"]) == 1
     variables = extra_variables("us")
     single = calculate_federal_outputs(household, variables)
@@ -110,6 +110,7 @@ def test_calculates_before_reading_comparison_key(monkeypatch):
             {},
             {line.number: () for line in LINES["us"]},
             dict.fromkeys(INPUT_ECHO_LINES["us"], 0),
+            10,
         ),
     )
     monkeypatch.setattr(
@@ -117,18 +118,22 @@ def test_calculates_before_reading_comparison_key(monkeypatch):
         "calculate",
         lambda household, jurisdiction: events.append("calculation"),
     )
-    monkeypatch.setattr(runner, "read_expected", lambda *args, **kwargs: {"25d": 0})
-    monkeypatch.setattr(runner, "model_amount", lambda line, result: 0)
+    monkeypatch.setattr(
+        runner, "read_expected", lambda *args, **kwargs: {"1a": 90, "25d": 0}
+    )
+    monkeypatch.setattr(runner, "model_amount", lambda line, result: 100)
     monkeypatch.setattr(runner, "tax_table_diagnostic", lambda *args: [])
     rows = runner.evaluate_case(case)
     assert len(rows) == 19
     summary = runner.summarize(rows)
     assert summary["statuses"] == {
-        "absent_reference": 12,
+        "absent_reference": 11,
+        "exact": 1,
         "input_echo": 2,
         "unsupported": 5,
     }
     assert summary["by_line"]["us:25d"] == {"input_echo": 1}
+    assert summary["by_line"]["us:1a"] == {"exact": 1}
     assert summary["by_case"][case.name] == summary["statuses"]
 
 

@@ -48,7 +48,7 @@ def test_withholding_echo_uses_box_6_excess_and_federal_estimates():
         }
     }
 
-    limits, echoes = add_finances(data, facts, household(), "us")
+    limits, echoes, _ = add_finances(data, facts, household(), "us")
 
     assert limits == {}
     assert echoes == {"25d": 61520, "26": 600}
@@ -69,7 +69,7 @@ def test_ca_echo_uses_document_state_and_includes_w2g():
     )
     model_household = household()
 
-    limits, echoes = add_finances(
+    limits, echoes, _ = add_finances(
         {"return_data": {"irs1040": {}}}, facts, model_household, "ca"
     )
 
@@ -92,7 +92,7 @@ def test_guard_early_retirement_tax_leaves_agi_comparable(
     data = {"return_data": {"irs1040": {}}}
     model_household = household()
 
-    limits, _ = add_finances(data, facts, model_household, jurisdiction)
+    limits, _, _ = add_finances(data, facts, model_household, jurisdiction)
 
     assert not limits.keys() & {"1a", "9", "11a", "13", "17", "25d", "71"}
     [limit] = limits[line]
@@ -111,9 +111,140 @@ def test_explicit_schedule_c_expense_maps_but_vehicle_calculation_is_limited():
     data = {"return_data": {"irs1040": {}, "irs1040_schedulec": [business]}}
     model_household = household()
 
-    limits, _ = add_finances(data, Sources(), model_household, "us")
+    limits, _, _ = add_finances(data, Sources(), model_household, "us")
 
     assert model_household["people"][0]["self_employment_income"] == 4600
     assert "vehicle" in limits["9"][0].reason
     assert limits["9"][0].status == "missing_input"
     assert "1a" not in limits
+
+
+def test_false_student_loan_gate_ignores_stale_taxpayer_and_spouse_amounts():
+    data = {
+        "return_data": {
+            "irs1040": {},
+            "irs1040_schedule1": {
+                "paid_student_loan_interest": False,
+                "student_interest": 100,
+                "student_interest_spouse": 200,
+            },
+        }
+    }
+    model_household = household()
+
+    limits, _, _ = add_finances(data, Sources(), model_household, "us")
+
+    assert limits == {}
+    assert "student_loan_interest" not in model_household["people"][0]
+
+
+@pytest.mark.parametrize("document_amount", ["100.45", "125"])
+def test_true_student_loan_gate_checks_1098e_without_duplicate_interest(
+    document_amount,
+):
+    data = {
+        "return_data": {
+            "irs1040": {},
+            "irs1040_schedule1": {
+                "paid_student_loan_interest": True,
+                "student_interest": 100.45,
+            },
+        }
+    }
+    facts = Sources(SourceDocument("1098-E", **{"1": document_amount}))
+    model_household = household()
+
+    limits, _, _ = add_finances(data, facts, model_household, "us")
+
+    assert model_household["people"][0]["student_loan_interest"] == 100.45
+    if document_amount == "100.45":
+        assert limits == {}
+    else:
+        [limit] = limits["10"]
+        assert limit.status == "ambiguous_source"
+        assert "1098-E" in limit.reason
+
+
+def test_false_payment_ira_and_hsa_gates_ignore_stale_amounts():
+    data = {
+        "return_data": {
+            "irs1040": {
+                "paid_estimated_tax_pmts": False,
+                "estimated_tax_payment_1": 200,
+                "prior_year_overpayment_applied": 300,
+            },
+            "ira_contributions_credits_screen": False,
+            "ira": {"IRAcontributionTP": 100, "rothIRAcontributionTP": 200},
+            "hsa_credits_screen": False,
+            "hsa": {"hsaContribCurYrTP": 100},
+        }
+    }
+    model_household = household()
+
+    limits, echoes, _ = add_finances(data, Sources(), model_household, "us")
+
+    assert limits == {}
+    assert echoes["26"] == 300
+    assert "traditional_ira_contributions_desired" not in model_household["people"][0]
+    assert "roth_ira_contributions_desired" not in model_household["people"][0]
+
+
+def test_false_employer_plan_screener_does_not_discard_self_employed_contribution():
+    data = {
+        "return_data": {
+            "irs1040": {},
+            "employer_retirement_contributions_credits_screen": False,
+            "irs1040_schedulec": [
+                {
+                    "who_applies_to": "taxpayer",
+                    "gross_receipts_cash": 5000,
+                    "keogh_contributions": 500,
+                }
+            ],
+        }
+    }
+    model_household = household()
+
+    limits, _, _ = add_finances(data, Sources(), model_household, "ca")
+
+    assert (
+        model_household["people"][0]["self_employed_pension_contributions_desired"]
+        == 500
+    )
+    [limit] = limits["13"]
+    assert limit.status == "ambiguous_source"
+    assert "self-employed plan" in limit.reason
+
+
+@pytest.mark.parametrize("before_retirement_age", [True, False])
+def test_code_3_disability_pension_routes_by_minimum_retirement_age(
+    before_retirement_age,
+):
+    facts = Sources(
+        SourceDocument("W-2", **{"1": "9000", "3": "9000", "5": "9000"}),
+        SourceDocument("1099-R", **{"1": "2000", "2a": "1000", "7": "3"}),
+    )
+    data = {
+        "return_data": {
+            "irs1040": {},
+            "f1099r": [
+                {"supplemental_inputs": {"notRetirementAge": before_retirement_age}}
+            ],
+        }
+    }
+    model_household = household()
+
+    limits, _, pension_wages = add_finances(data, facts, model_household, "us")
+
+    assert limits == {}
+    person = model_household["people"][0]
+    assert person["payroll_tax_gross_wages"] == 9000
+    assert person["taxable_earnings_for_social_security"] == 9000
+    if before_retirement_age:
+        assert pension_wages == 1000
+        assert person["employment_income"] == 10000
+        assert "taxable_pension_income" not in person
+    else:
+        assert pension_wages == 0
+        assert person["employment_income"] == 9000
+        assert person["taxable_pension_income"] == 1000

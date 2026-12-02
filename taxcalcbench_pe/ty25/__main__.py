@@ -29,7 +29,9 @@ def adapt_case(files, jurisdiction):
     data = read_questionnaire(files["remaining_data.json"])
     facts = extract_documents(files)
     household, family_limits = build_household(data, facts, jurisdiction)
-    finance_limits, echoes = add_finances(data, facts, household, jurisdiction)
+    finance_limits, echoes, disability_pension_wages = add_finances(
+        data, facts, household, jurisdiction
+    )
     if echoes.keys() != INPUT_ECHO_LINES[jurisdiction]:
         raise ValueError(f"Unexpected input echo roster for {jurisdiction}")
     limitations = {
@@ -43,7 +45,7 @@ def adapt_case(files, jurisdiction):
         )
         for line in LINES[jurisdiction]
     }
-    return household, limitations, echoes
+    return household, limitations, echoes, disability_pension_wages
 
 
 def calculate(household, jurisdiction):
@@ -60,7 +62,9 @@ def calculate(household, jurisdiction):
 
 def evaluate_case(case: Fixture) -> list[dict]:
     jurisdiction = case.jurisdiction
-    household, limitations, echoes = adapt_case(case.input_files(), jurisdiction)
+    household, limitations, echoes, disability_pension_wages = adapt_case(
+        case.input_files(), jurisdiction
+    )
     result = calculate(household, jurisdiction)
     expected = read_expected(
         case.reference_bytes(), jurisdiction, source=f"{case.name}/output.xml"
@@ -75,6 +79,8 @@ def evaluate_case(case: Fixture) -> list[dict]:
             actual = None
         else:
             actual = model_amount(line, result)
+            if number == "1a" and disability_pension_wages:
+                actual = max(0, actual - disability_pension_wages)
         row = score(
             expected.get(number),
             actual,

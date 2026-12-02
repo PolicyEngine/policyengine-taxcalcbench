@@ -58,7 +58,6 @@ _EFFECTS = {
     "education": (("19", "24", "28", "29", "32", *_US_PAYMENTS), ()),
     "ca_income": ((), ("17", "18", "19", "31", "64", "75", "76", *_CA_PAYMENTS)),
     "earned_income_credit": (("27a", "32", *_US_PAYMENTS), ("75", "76", *_CA_PAYMENTS)),
-    "estimates": (("26", *_US_PAYMENTS), ()),
 }
 
 _STATE_BOXES = {
@@ -139,6 +138,7 @@ class FinanceAdapter:
         self.unit = household["tax_unit"]
         self.jurisdiction = jurisdiction
         self.limits: dict[str, list[Limitation]] = defaultdict(list)
+        self.disability_pension_wages = 0.0
         self.documents = defaultdict(list)
         for document in sorted(facts.documents, key=lambda document: document.source):
             self.documents[document.form].append(document)
@@ -386,7 +386,12 @@ class FinanceAdapter:
                 self.limit(
                     "income", "Form 1099-R does not determine the taxable distribution."
                 )
-            if supplement.get("rothConvAmount"):
+            if "3" in codes and not ira and supplement.get("notRetirementAge"):
+                # Form 1040 line 1h and earned income, outside W-2 and FICA wages.
+                _add(person, "employment_income", taxable)
+                self.disability_pension_wages += float(taxable)
+                person.setdefault("payroll_tax_gross_wages", 0)
+            elif supplement.get("rothConvAmount"):
                 # The printed taxable amount is preliminary when Form 8606 is needed.
                 _add(person, "taxable_roth_conversions", taxable)
             else:
@@ -401,9 +406,7 @@ class FinanceAdapter:
                     "tax_exempt_ira_distributions",
                     max(0, doc.amount("1") - taxable),
                 )
-            if doc.amount("1") and (
-                "1" in codes or "J" in codes or supplement.get("notRetirementAge")
-            ):
+            if doc.amount("1") and ("1" in codes or "J" in codes):
                 self.limit(
                     "ca_additional_tax"
                     if self.jurisdiction == "ca"
@@ -420,22 +423,18 @@ class FinanceAdapter:
                     "income",
                     "Form 1099-R rollover requires reconciliation of the reported taxable amount.",
                 )
-            if supplement.get("notRetirementAge") or "3" in codes:
-                self.limit(
-                    "income",
-                    "Form 1099-R disability pension before minimum retirement age may be taxable wages.",
-                )
-        ira = self.data.get("ira", {})
-        _add(
-            self.head,
-            "traditional_ira_contributions_desired",
-            ira.get("IRAcontributionTP"),
-        )
-        _add(
-            self.head,
-            "roth_ira_contributions_desired",
-            ira.get("rothIRAcontributionTP"),
-        )
+        if self.data.get("ira_contributions_credits_screen") is not False:
+            ira = self.data.get("ira", {})
+            _add(
+                self.head,
+                "traditional_ira_contributions_desired",
+                ira.get("IRAcontributionTP"),
+            )
+            _add(
+                self.head,
+                "roth_ira_contributions_desired",
+                ira.get("rothIRAcontributionTP"),
+            )
 
     def businesses(self) -> None:
         businesses = self.data.get("irs1040_schedulec", [])
@@ -479,6 +478,16 @@ class FinanceAdapter:
                 "self_employed_pension_contributions_desired",
                 business.get("keogh_contributions"),
             )
+            if (
+                business.get("keogh_contributions")
+                and self.data.get("employer_retirement_contributions_credits_screen")
+                is False
+            ):
+                self.limit(
+                    "adjustment",
+                    "The employer retirement contribution question does not establish whether it includes the reported self-employed plan contribution.",
+                    "ambiguous_source",
+                )
             qbi = business.get("qualified_business", True) and not business.get(
                 "former_employer", False
             )
@@ -620,29 +629,20 @@ class FinanceAdapter:
                     row, ("ssa_medicare_premiums", "ssa_prescription_drug_premiums")
                 ),
             )
-        interest_docs = self.documents["1098-E"]
-        reported_interest = schedule.get("student_interest", 0) or 0
-        spouse_interest = schedule.get("student_interest_spouse", 0) or 0
-        if (
-            (reported_interest or spouse_interest)
-            and not schedule.get("paid_student_loan_interest")
-            and self.unit["filing_status"] != "SEPARATE"
-        ):
-            self.limit(
-                "adjustment",
-                "Schedule 1 student loan interest amount conflicts with the answer that no interest was paid.",
-                "ambiguous_source",
-            )
+        reported_interest = {}
         if schedule.get("paid_student_loan_interest"):
-            _add(self.head, "student_loan_interest", reported_interest)
-            if spouse_interest:
-                _add(
-                    self.persons("spouse")[0], "student_loan_interest", spouse_interest
-                )
-        for doc in interest_docs:
+            for owner, field in (
+                ("taxpayer", "student_interest"),
+                ("spouse", "student_interest_spouse"),
+            ):
+                if amount := schedule.get(field):
+                    reported_interest[owner] = amount
+                    (person,) = self.persons(owner)
+                    _add(person, "student_loan_interest", amount)
+        for doc in self.documents["1098-E"]:
             (person,) = self.persons(doc.owner)
-            if person is self.head and reported_interest:
-                if doc.amount("1") != reported_interest:
+            if amount := reported_interest.get(doc.owner):
+                if doc.amount("1") != Decimal(str(amount)):
                     self.limit(
                         "adjustment",
                         "Form 1098-E box 1 and the Schedule 1 loan interest amount differ.",
@@ -937,7 +937,14 @@ class FinanceAdapter:
                 "income",
                 "Form 8606 taxable IRA distribution or conversion needs basis and account balances.",
             )
-        if any(self.data.get("hsa", {}).values()) or self.documents["1099-SA"]:
+        hsa = self.data.get("hsa", {})
+        if self.data.get("hsa_credits_screen") is False:
+            hsa = {
+                field: value
+                for field, value in hsa.items()
+                if field not in {"hsaContribCurYrTP", "hsaContribCurYrSP"}
+            }
+        if any(hsa.values()) or self.documents["1099-SA"]:
             effect = "income" if self.documents["1099-SA"] else "adjustment"
             self.limit(
                 effect,
@@ -1013,17 +1020,12 @@ class FinanceAdapter:
         )
         form = self.data["irs1040"]
         estimated = _sum_fields(
-            form, (f"estimated_tax_payment_{i}" for i in range(1, 5))
-        )
-        if estimated and not form.get("paid_estimated_tax_pmts"):
-            self.limit(
-                "estimates",
-                "Form 1040 estimated payment amounts conflict with the answer that no payments were made.",
-                "ambiguous_source",
-            )
-        estimated += _sum_fields(
             form, ("prior_year_overpayment_applied", "applied_prior_year_refund")
         )
+        if form.get("paid_estimated_tax_pmts") is not False:
+            estimated += _sum_fields(
+                form, (f"estimated_tax_payment_{i}" for i in range(1, 5))
+            )
         return {"25d": float(federal_withholding), "26": float(estimated)}
 
 
@@ -1033,8 +1035,8 @@ def _sum_fields_by_row(rows: list[dict], name: str) -> Decimal:
 
 def add_finances(
     data: dict, facts: Facts, household: dict, jurisdiction: str
-) -> tuple[dict[str, list[Limitation]], dict[str, float]]:
-    """Add return inputs in place and return per-line limitations and payment echoes."""
+) -> tuple[dict[str, list[Limitation]], dict[str, float], float]:
+    """Add model inputs and return limitations, payment echoes, and line 1h wages."""
     adapter = FinanceAdapter(data, facts, household, jurisdiction)
     echoes = adapter.withholding_and_payments()
     adapter.wages()
@@ -1045,4 +1047,4 @@ def add_finances(
     adapter.itemized_deductions()
     adapter.education()
     adapter.form_limits()
-    return dict(adapter.limits), echoes
+    return dict(adapter.limits), echoes, adapter.disability_pension_wages

@@ -61,10 +61,11 @@ its printed identity boxes.
 | `1099-SA` | `1`, `2`, `4` | `3` for the distribution code, `5_hsa` for the HSA checkbox, `calendar_year` |
 
 Transcribe identity fields only from the prior-year Form 1040, including its
-mailing city, state and ZIP. The text layers show line 11 amounts in 19 of the 20
-prior returns, and line 36 entries in five. Current-year PDF facts preserve
-document ownership through recipient names and SSNs. The adapter looks up the
-owner from those fields, so the JSON omits a derived owner key.
+mailing city, state and ZIP. The text layers contain filled numeric entries on
+line 11 in 19 of the 20 prior returns and on line 36 in five. These entries use a
+different font from the printed standard deduction figures. Current-year PDF
+facts preserve document ownership through recipient names and SSNs. The adapter
+looks up the owner from those fields, so the JSON omits a derived owner key.
 
 ## Compare a transcription
 
