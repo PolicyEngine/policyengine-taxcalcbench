@@ -264,6 +264,9 @@ def _read_boxes(source, form, cells, layout, required):
     for position, value in cells:
         if position in positions:
             box, kind = positions[position]
+            if kind == "text" and not any(char.isalnum() for char in value):
+                # A blank state line prints only its "/" separator: a blank box.
+                continue
             try:
                 facts.append(Fact(box, kind, value))
             except ValueError as error:

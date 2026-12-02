@@ -136,6 +136,17 @@ def test_layout_rejects_a_box_it_cannot_read():
         _read_boxes(source, form, [(layout["money"]["2"], "0")], layout, ("1",))
 
 
+@pytest.mark.parametrize("printed", ["/", " / "])
+def test_a_text_box_holding_only_its_separator_is_blank(printed):
+    layout = LAYOUTS["1099-R"]
+    code = (layout["text"]["7"], "7")
+    state = layout["text"]["15"]
+    blank = _read_boxes("1099r_1.pdf", "1099-R", [code, (state, printed)], layout, ())
+    assert blank.values == {"7": "7"}
+    filled = _read_boxes("1099r_1.pdf", "1099-R", [code, (state, "CA/123")], layout, ())
+    assert filled.values["15"] == "CA/123"
+
+
 def test_compare_reports_each_changed_missing_and_extra_value():
     source = "1099int_1.pdf"
     parsed = Facts(

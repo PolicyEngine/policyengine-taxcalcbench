@@ -25,7 +25,8 @@ shows how to preserve punctuation and an explicit zero.
 }
 ```
 
-Record each box once per document. Leave a blank box out of the array. Use
+Record each box once per document. Leave a blank box out of the array, including
+a state box that prints only its `/` separator. Use
 `money` for dollar amounts, preserving the sign, commas, decimal point and
 cents as printed. Use `date` for dates printed with slashes, `checkbox` for
 boxes marked with a visible `X`, `ssn` for SSNs with the printed hyphens, and
