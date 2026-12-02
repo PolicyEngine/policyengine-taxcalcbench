@@ -9,10 +9,23 @@ from .scoring import return_summary
 
 MATCHED_LINES = Path(__file__).with_name("matched_lines.json")
 
+# Only the listed status transitions are allowed for this pin. Reference and
+# rounded model amounts must stay the same for every cell.
+ALLOWED_STATUS_TRANSITIONS: tuple[tuple[str, str, str, str], ...] = (
+    # Fix 1: The dependent with unresolved residency fails the EITC age test.
+    (
+        "mfj-w2-six-dependents-student-over-17",
+        "27",
+        "input_or_key_limitation",
+        "different",
+    ),
+    # Fix 2: No mapped income-tested adjustment depends on nondividend basis.
+    ("single-w2-multiple-1099int-dividend", "10", "input_or_key_limitation", "exact"),
+    # Fix 2: No itemization election or AGI-sensitive mapped itemized deduction.
+    ("single-w2-multiple-1099int-dividend", "12", "input_or_key_limitation", "exact"),
+)
 
-# Allowed status or rounded-amount changes for this pin: none. The two
-# marketplace cases omit lines 27 and 29 in XML, and no W-2 in the pinned
-# suite reports positive box 10 benefits. Only limitation explanations change.
+
 def check_matches(rows: list[dict], baseline: dict[str, list[str]]) -> list[str]:
     """Identify previously matching cells that changed or disappeared."""
     matches = {(row["case"], row["line"]) for row in rows if row["status"] == "exact"}
@@ -40,6 +53,10 @@ def check_grid(rows: list[dict], baseline_rows: list[dict]) -> list[str]:
     baseline = _index_rows(baseline_rows, "baseline")
     if not baseline:
         raise ValueError("Expected a nonempty baseline grid")
+    transitions = {
+        (case, line): (before, after)
+        for case, line, before, after in ALLOWED_STATUS_TRANSITIONS
+    }
     failures = [
         f"{case}, line {line}: missing cell"
         for case, line in sorted(baseline.keys() - actual.keys())
@@ -48,6 +65,10 @@ def check_grid(rows: list[dict], baseline_rows: list[dict]) -> list[str]:
         f"{case}, line {line}: unexpected cell"
         for case, line in sorted(actual.keys() - baseline.keys())
     )
+    failures.extend(
+        f"{case}, line {line}: expected transition cell missing from both grids"
+        for case, line in sorted(transitions.keys() - baseline.keys() - actual.keys())
+    )
     for case, line in sorted(baseline.keys() & actual.keys()):
         before = baseline[case, line]
         after = actual[case, line]
@@ -55,7 +76,15 @@ def check_grid(rows: list[dict], baseline_rows: list[dict]) -> list[str]:
             failures.append(f"{case}, line {line}: reference amount changed")
         if before["model_rounded"] != after["model_rounded"]:
             failures.append(f"{case}, line {line}: rounded model amount changed")
-        expected = before["status"]
+        baseline_status = before["status"]
+        expected_before, expected = transitions.get(
+            (case, line), (baseline_status, baseline_status)
+        )
+        if baseline_status != expected_before:
+            failures.append(
+                f"{case}, line {line}: expected baseline {expected_before}, "
+                f"got {baseline_status}"
+            )
         if after["status"] != expected:
             failures.append(
                 f"{case}, line {line}: expected {expected}, got {after['status']}"

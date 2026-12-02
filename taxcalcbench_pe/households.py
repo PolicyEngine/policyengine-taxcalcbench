@@ -13,6 +13,9 @@ UNCLAIMED = (
 )
 SUPPORT = "The filer did not supply half the listed dependent's support; the child's own share is unknown."
 RESIDENCY = "A listed dependent fails the US citizenship/residency question; Canada/Mexico residence is unspecified."
+RESIDENCY_EITC = (
+    f"{RESIDENCY} At least one such dependent meets the EITC qualifying-child age test."
+)
 CLAIM = "A filer can be claimed on another return; the questionnaire does not say whether anyone claimed them."
 
 
@@ -30,6 +33,18 @@ def _person(role: str, birth: str) -> dict:
         "is_tax_unit_spouse": role == "spouse",
         "is_tax_unit_dependent": role == "dependent",
     }
+
+
+def _dependent_person(dep: dict) -> dict:
+    person = _person("dependent", _value(dep, "dependent_date_of_birth"))
+    person["is_full_time_student"] = _value(dep, "dependent_student_for_5_plus_months")
+    person["is_permanently_and_totally_disabled"] = _value(dep, "dependent_disabled")
+    return person
+
+
+def _meets_eitc_child_age_test(person: dict) -> bool:
+    age_limit = 24 if person["is_full_time_student"] else 19
+    return person["age"] < age_limit or person["is_permanently_and_totally_disabled"]
 
 
 def build_household(raw: dict) -> dict:
@@ -58,15 +73,8 @@ def build_household(raw: dict) -> dict:
 
     marital_units = [{"members": list(range(len(filers)))}]
     for dep in form.get("dependent_detail", []):
-        person = _person("dependent", _value(dep, "dependent_date_of_birth"))
-        person["is_full_time_student"] = _value(
-            dep, "dependent_student_for_5_plus_months"
-        )
-        person["is_permanently_and_totally_disabled"] = _value(
-            dep, "dependent_disabled"
-        )
         marital_units.append({"members": [len(people)]})
-        people.append(person)
+        people.append(_dependent_person(dep))
 
     return {
         "people": people,
@@ -97,11 +105,17 @@ def limitations(raw: dict) -> list[str]:
     deps = form.get("dependent_detail", [])
     if any(not _value(dep, "dependent_supported_by_tp") for dep in deps):
         notes.append(SUPPORT)
-    if any(
-        not _value(dep, "dependent_us_citizen_national_or_resident_alien")
+    unresolved_residency = [
+        dep
         for dep in deps
-    ):
-        notes.append(RESIDENCY)
+        if not _value(dep, "dependent_us_citizen_national_or_resident_alien")
+    ]
+    if unresolved_residency:
+        eitc_age_eligible = any(
+            _meets_eitc_child_age_test(_dependent_person(dep))
+            for dep in unresolved_residency
+        )
+        notes.append(RESIDENCY_EITC if eitc_age_eligible else RESIDENCY)
     if _value(form, "tp_dependent") or (
         status == "married_jointly" and _value(form, "sp_dependent")
     ):
@@ -116,8 +130,10 @@ def affected_by_limitation(line_number: str, reason: str) -> bool:
     the dependency flag can also affect adjustments (e.g., student-loan
     interest) and both deductions.
     """
-    if reason not in (UNCLAIMED, SUPPORT, RESIDENCY, CLAIM):
+    if reason not in (UNCLAIMED, SUPPORT, RESIDENCY, RESIDENCY_EITC, CLAIM):
         return False
+    if line_number == "27":
+        return reason in (UNCLAIMED, RESIDENCY_EITC, CLAIM)
     credit_lines = {
         "19",
         "20",
@@ -125,7 +141,6 @@ def affected_by_limitation(line_number: str, reason: str) -> bool:
         "22",
         "23",
         "24",
-        "27",
         "28",
         "29",
         "31",

@@ -7,6 +7,22 @@ from taxcalcbench_pe import regression
 from taxcalcbench_pe.regression import check_grid, check_matches, match_count
 
 
+@pytest.fixture(autouse=True)
+def ignore_pinned_transitions(monkeypatch):
+    monkeypatch.setattr(regression, "ALLOWED_STATUS_TRANSITIONS", ())
+
+
+@pytest.fixture
+def listed_transition(monkeypatch):
+    monkeypatch.setattr(
+        regression,
+        "ALLOWED_STATUS_TRANSITIONS",
+        (("a", "9", "input_or_key_limitation", "exact"),),
+    )
+    before = row("9", "input_or_key_limitation", 1, model_rounded=1)
+    return before, before | {"status": "exact"}
+
+
 def test_gains_cannot_offset_lost_or_newly_excluded_cells():
     baseline = {"a": ["1a", "11"], "b": ["11"]}
     rows = [
@@ -50,6 +66,69 @@ def test_full_grid_checks_unsupported_cells_and_changed_or_omitted_reference_val
         "a, line 24: reference amount changed",
         "a, line 24: expected input_or_key_limitation, got absent_reference",
         "a, line 35a: reference amount changed",
+    ]
+
+
+def test_listed_status_transition_passes(listed_transition):
+    before, after = listed_transition
+    assert check_grid([after], [before]) == []
+
+
+@pytest.mark.parametrize(
+    ("before_status", "after_status", "failure"),
+    [
+        (
+            "input_or_key_limitation",
+            "different",
+            "expected exact, got different",
+        ),
+        (
+            "input_or_key_limitation",
+            "input_or_key_limitation",
+            "expected exact, got input_or_key_limitation",
+        ),
+        (
+            "unsupported",
+            "exact",
+            "expected baseline input_or_key_limitation, got unsupported",
+        ),
+    ],
+)
+def test_wrong_listed_status_transition_fails(
+    listed_transition, before_status, after_status, failure
+):
+    before, after = listed_transition
+    assert check_grid(
+        [after | {"status": after_status}], [before | {"status": before_status}]
+    ) == [f"a, line 9: {failure}"]
+
+
+def test_unlisted_status_transition_fails(listed_transition):
+    before, after = listed_transition
+    unlisted_before = before | {"line": "11"}
+    unlisted_after = after | {"line": "11"}
+    assert check_grid([after, unlisted_after], [before, unlisted_before]) == [
+        "a, line 11: expected input_or_key_limitation, got exact"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("field", "failure"),
+    [("model_rounded", "rounded model amount"), ("reference", "reference amount")],
+)
+def test_listed_status_transition_with_amount_change_fails(
+    listed_transition, field, failure
+):
+    before, after = listed_transition
+    assert check_grid([after | {field: 2}], [before]) == [
+        f"a, line 9: {failure} changed"
+    ]
+
+
+def test_listed_status_transition_cannot_be_missing_from_both_grids(listed_transition):
+    cell = row("11", "exact", 1, model_rounded=1)
+    assert check_grid([cell], [cell]) == [
+        "a, line 9: expected transition cell missing from both grids"
     ]
 
 

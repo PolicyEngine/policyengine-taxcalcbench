@@ -36,6 +36,18 @@ _TAXABLE_INCOME = _CREDITS | {"15", "16"}
 _QBI = _TAXABLE_INCOME - {"27", "29"}
 _ADJUSTMENTS = _TAXABLE_INCOME | {"10", "11", "12"}
 _AGI = _ADJUSTMENTS | {"9"}
+_NONDIVIDEND_BASIS = "capital: cost basis for nondividend distribution unavailable"
+_NONDIVIDEND_ADJUSTMENT = (
+    "capital: gain from nondividend distribution can change the student loan deduction"
+)
+_NONDIVIDEND_ITEMIZING = (
+    "capital: gain from nondividend distribution can change itemized deductions"
+)
+_NONDIVIDEND_ROUTES = {
+    _NONDIVIDEND_BASIS: _AGI - {"10", "12"},
+    _NONDIVIDEND_ADJUSTMENT: {"10"},
+    _NONDIVIDEND_ITEMIZING: {"12"},
+}
 # Form 8962 Part II line 26 flows to Schedule 3 line 9. Part III line
 # 29 flows to Schedule 2 line 1a. The deduction routes follow Form 7206
 # line 14 and Schedule A lines 1–4 (see the Form 8962 instructions).
@@ -122,6 +134,8 @@ _EFFECTS = {
 
 def affected_by_limitation(line_number: str, reason: str) -> bool:
     """Whether a financial input limitation can affect this 1040 line."""
+    if reason in _NONDIVIDEND_ROUTES:
+        return line_number in _NONDIVIDEND_ROUTES[reason]
     kind, detail = reason.split(": ", 1)
     if kind == "marketplace":
         return detail in _MARKETPLACE_ROUTES[line_number]
@@ -203,7 +217,7 @@ def _investment(data, people, reasons):
             row.get("dividend_1099div_capital_gain_distr", 0),
         )
         if row.get("dividend_1099div_nondividend_distributions"):
-            reasons.add("capital: cost basis for nondividend distribution unavailable")
+            reasons.add(_NONDIVIDEND_BASIS)
     for group in data.get("irs8949", {}).get("irs1099_b_grp", []):
         p = _owner(people, group["who_applies_to"])
         for sale in group["irs1099_b"]:
@@ -282,6 +296,7 @@ _MISC_BOXES = [
 
 
 def _businesses(data, people, reasons):
+    may_deduct_premiums = False
     for business in data.get("irs1040_schedulec", []):
         p = _owner(people, business["who_applies_to"])
         revenue = business.get("gross_receipts_cash", 0) + business.get(
@@ -297,21 +312,21 @@ def _businesses(data, people, reasons):
             r["other_expense_detail_amt"]
             for r in business.get("other_expense_detail", [])
         )
-        if (
+        profit_uncertain = (
             business.get("vehicle_info_group")
             or business.get("business_home_area")
             or business.get("meal_entertainment")
-        ):
+        )
+        if profit_uncertain:
             reasons.add("business: Schedule C vehicle, home office, or meals worksheet")
         profit = revenue - expenses - business.get("returns_allowances", 0)
+        premiums = business.get("se_health_insurance", 0)
+        if premiums and (profit > 0 or profit_uncertain):
+            may_deduct_premiums = True
         sstb = business.get("specified_service", False)
         prefix = "sstb_" if sstb else ""
         _add(p, prefix + "self_employment_income", profit)
-        _add(
-            p,
-            "self_employed_health_insurance_premiums",
-            business.get("se_health_insurance", 0),
-        )
+        _add(p, "self_employed_health_insurance_premiums", premiums)
         _add(
             p,
             prefix + "w2_wages_from_qualified_business",
@@ -330,6 +345,7 @@ def _businesses(data, people, reasons):
             reasons.add("QBI: business-specific eligibility or taxpayer adjustment")
     if data.get("irs8995a_schedulec", {}).get("prior_yr_qbi_loss_carryforward"):
         reasons.add("QBI: prior-year loss carryforward")
+    return may_deduct_premiums
 
 
 def _education(data, people):
@@ -383,7 +399,7 @@ def add_finances(raw: dict, household: dict) -> list[str]:
     tax_unit.update(state_withheld_income_tax=0, local_income_tax=0)
     _wages(data, people, tax_unit, reasons)
     _investment(data, people, reasons)
-    _businesses(data, people, reasons)
+    may_deduct_premiums = _businesses(data, people, reasons)
     _education(data, people)
 
     schedule = data.get("irs1040_schedule1", {})
@@ -447,6 +463,16 @@ def add_finances(raw: dict, household: dict) -> list[str]:
             row.get("ssa_medicare_premiums", 0)
             + row.get("ssa_prescription_drug_premiums", 0),
         )
+    if _NONDIVIDEND_BASIS in reasons:
+        if people[0]["student_loan_interest"]:
+            reasons.add(_NONDIVIDEND_ADJUSTMENT)
+        # PE can elect to itemize and its medical floor and SALT limit use AGI.
+        if (
+            data.get("will_itemize")
+            or any(p.get("medical_expense_health_insurance_premiums") for p in people)
+            or tax_unit["state_withheld_income_tax"] + tax_unit["local_income_tax"] > 0
+        ):
+            reasons.add(_NONDIVIDEND_ITEMIZING)
     care = data.get("irs2441", {})
     tax_unit["tax_unit_childcare_expenses"] = sum(
         r.get("qualifying_expenses_paid", 0)
@@ -476,9 +502,7 @@ def add_finances(raw: dict, household: dict) -> list[str]:
         if may_repay or may_claim:
             if data.get("will_itemize"):
                 reasons.add("marketplace: itemized premiums")
-            if any(
-                b.get("se_health_insurance") for b in data.get("irs1040_schedulec", [])
-            ):
+            if may_deduct_premiums:
                 reasons.add("marketplace: self-employed premiums")
                 if has_reported_social_security(data):
                     reasons.add("marketplace: taxable Social Security")

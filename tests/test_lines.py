@@ -99,5 +99,6 @@ def test_non_dependent_child_case_keeps_eic_out_of_the_score(monkeypatch):
     assert rows["27"]["status"] == "unsupported"
     assert rows["27"]["reference"] == 123
     assert rows["27"]["model"] is None
-    assert "qualifying child" in rows["27"]["unsupported_reason"]
+    assert "model includes the child" in rows["27"]["unsupported_reason"]
+    assert "reference return lists no dependents" in rows["27"]["unsupported_reason"]
     assert rows["1a"]["status"] == "exact"

@@ -209,7 +209,11 @@ _CONFLICTING_ANSWERS = frozenset(
 def case_unsupported_reason(case_id: str, number: str) -> str | None:
     """Identify targets whose inputs this adapter cannot represent for this case."""
     if case_id == "single-eic-non-dependent-child" and number == "27":
-        return "The EIC qualifying child is outside the modeled dependent roster."
+        return (
+            "The questionnaire lists the EIC qualifying child as a dependent, "
+            "and the model includes the child in its dependent roster. "
+            "The reference return lists no dependents."
+        )
     return None
 
 
