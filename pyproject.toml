@@ -3,7 +3,10 @@ name = "policyengine-taxcalcbench"
 version = "0.1.0"
 description = "Compare PolicyEngine US household calculations with TaxCalcBench TY24 reference returns."
 requires-python = ">=3.13,<3.14"
-dependencies = ["policyengine[us]==6.20.2"]
+dependencies = [
+    "policyengine[us]==6.20.2",
+    "pypdf==7.2.0",
+]
 
 [dependency-groups]
 dev = ["pytest", "hypothesis", "ruff"]

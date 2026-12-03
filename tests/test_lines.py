@@ -24,15 +24,29 @@ def test_omitted_zero_and_schedule_values_are_distinct(tmp_path):
     assert read_expected(path.read_bytes()) == {"11": -50, "16": 0}
 
 
-@pytest.mark.parametrize("bad_amount", ["", "garbage", "1.7", "NaN"])
+@pytest.mark.parametrize("bad_amount", ["", "garbage", "1.7", "NaN", "RAW_SECRET_999"])
 def test_malformed_reference_is_an_error(tmp_path, bad_amount):
     path = tmp_path / "output.xml"
     path.write_text(
         "<Return><ReturnHeader><TaxYr>2024</TaxYr></ReturnHeader><ReturnData>"
         f"<IRS1040><TaxAmt>{bad_amount}</TaxAmt></IRS1040></ReturnData></Return>"
     )
-    with pytest.raises(ValueError, match="TaxAmt"):
+    with pytest.raises(ValueError, match="TaxAmt") as failure:
         read_expected(path.read_bytes())
+    assert failure.value.__cause__ is None
+    assert failure.value.__suppress_context__
+    if bad_amount:
+        assert bad_amount not in str(failure.value)
+
+
+def test_malformed_xml_drops_exception_chain():
+    with pytest.raises(
+        ValueError, match=r"^Invalid XML in synthetic/output\.xml$"
+    ) as f:
+        read_expected(b"<Return><SECRET_XML_TOKEN", source="synthetic/output.xml")
+    assert f.value.__cause__ is None
+    assert f.value.__suppress_context__
+    assert "SECRET_XML_TOKEN" not in str(f.value)
 
 
 @given(
