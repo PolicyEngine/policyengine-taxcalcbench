@@ -1,5 +1,6 @@
 """Check financial mappings against synthetic source documents."""
 
+import numpy
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
@@ -444,3 +445,71 @@ def test_positive_w2_box_10_marks_taxable_care_benefits_without_limiting_box_1()
         for number in ("9", "11", "24", "27", "29")
     )
     assert not affected_by_limitation("1a", reason)
+
+
+def schedule_c(owner, amount, *, premiums=0, sstb=False):
+    business = {
+        "who_applies_to": owner,
+        "specified_service": sstb,
+        "se_health_insurance": premiums,
+    }
+    business["gross_receipts_cash" if amount >= 0 else "supplies"] = abs(amount)
+    return business
+
+
+def premiums_limited(businesses):
+    raw = questionnaire(irs8962={"received_1095a": True}, irs1040_schedulec=businesses)
+    return "marketplace: self-employed premiums" in add_finances(raw, filers())
+
+
+@pytest.mark.parametrize(
+    ("businesses", "limited"),
+    [
+        # The locked model holds each total as a 32-bit float. Here the regular
+        # total rounds up and the SSTB loss rounds down, so the model deducts
+        # premiums although the decimal pool is zero.
+        pytest.param(
+            [
+                schedule_c("taxpayer", 4_194_304.13),
+                schedule_c("taxpayer", -4_194_304.25, premiums=3000, sstb=True),
+                *[schedule_c("taxpayer", 0.03) for _ in range(4)],
+            ],
+            True,
+            id="pool-rounds-up",
+        ),
+        # Here the SSTB profit loses its cent, so the model's pool is zero.
+        pytest.param(
+            [
+                schedule_c("taxpayer", -262_144, premiums=3000),
+                schedule_c("taxpayer", 262_144.01, sstb=True),
+            ],
+            False,
+            id="pool-rounds-to-zero",
+        ),
+    ],
+)
+def test_premium_pool_follows_the_models_32_bit_amounts(businesses, limited):
+    assert premiums_limited(businesses) is limited
+
+
+@given(
+    st.lists(st.integers(2**24, 2**33), min_size=1, max_size=4),
+    st.lists(st.booleans(), min_size=5, max_size=5),
+    st.integers(-500, 500),
+)
+def test_premium_pool_matches_the_models_arithmetic(cents, sstb, residual):
+    # A loss carries the premiums, and the last business closes the pool to
+    # within five dollars of zero, where 32-bit rounding decides its sign.
+    cents = [-c if i % 2 == 0 else c for i, c in enumerate(cents)]
+    cents.append(residual - sum(cents))
+    businesses = [
+        schedule_c("taxpayer", c / 100, premiums=3000 if i == 0 else 0, sstb=s)
+        for i, (c, s) in enumerate(zip(cents, sstb))
+    ]
+    totals = {False: 0.0, True: 0.0}
+    for c, s in zip(cents, sstb):
+        totals[s] += c / 100
+    pool = numpy.array([totals[False]], dtype=numpy.float32) + numpy.array(
+        [totals[True]], dtype=numpy.float32
+    )
+    assert premiums_limited(businesses) is bool(pool[0] > 0)

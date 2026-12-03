@@ -4,6 +4,7 @@ Only input.json enters this module. Each limitation names the first affected tax
 concept. The scorer can retain comparisons of independently supported lines.
 """
 
+import struct
 from collections import defaultdict
 from datetime import date
 
@@ -299,7 +300,6 @@ def _businesses(data, people, reasons):
     may_deduct_premiums = False
     # Form 7206 caps premiums at the profit of the business that carries them.
     # The model caps them at the owner's pooled self-employment income instead.
-    owner_profit = defaultdict(float)
     owner_uncertain = defaultdict(bool)
     owner_premiums = defaultdict(float)
     for business in data.get("irs1040_schedulec", []):
@@ -329,7 +329,6 @@ def _businesses(data, people, reasons):
         premiums = business.get("se_health_insurance", 0)
         if premiums and (profit > 0 or profit_uncertain):
             may_deduct_premiums = True
-        owner_profit[owner] += profit
         owner_uncertain[owner] = owner_uncertain[owner] or bool(profit_uncertain)
         owner_premiums[owner] += premiums
         sstb = business.get("specified_service", False)
@@ -356,10 +355,22 @@ def _businesses(data, people, reasons):
         reasons.add("QBI: prior-year loss carryforward")
     # Either cap can leave a deduction, so either keeps the AGI route open.
     may_deduct_premiums |= any(
-        premiums and (owner_profit[owner] > 0 or owner_uncertain[owner])
+        premiums and (owner_uncertain[owner] or _model_pool(_owner(people, owner)) > 0)
         for owner, premiums in owner_premiums.items()
     )
     return may_deduct_premiums
+
+
+def _model_pool(person):
+    """Return the owner's pooled Schedule C income as the locked model holds it.
+
+    The model stores the regular and SSTB totals this adapter sends as 32-bit
+    floats and adds them, which can round a pool near zero to either side.
+    """
+    return sum(
+        struct.unpack("f", struct.pack("f", person.get(variable, 0)))[0]
+        for variable in ("self_employment_income", "sstb_self_employment_income")
+    )
 
 
 def _education(data, people):
