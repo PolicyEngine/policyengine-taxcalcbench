@@ -1,0 +1,65 @@
+name: Verify TY24 comparison
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      before_returns: ${{ steps.regression.outputs.before_returns }}
+      before_cells: ${{ steps.regression.outputs.before_cells }}
+      before_unscored: ${{ steps.regression.outputs.before_unscored }}
+      after_returns: ${{ steps.regression.outputs.after_returns }}
+      after_cells: ${{ steps.regression.outputs.after_cells }}
+      after_unscored: ${{ steps.regression.outputs.after_unscored }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --frozen --python 3.13
+      - run: uv run ruff check . && uv run ruff format --check .
+      - run: bash scripts/fetch-ty24.sh
+      - run: uv run python -m pytest -q
+      - run: uv run python -m taxcalcbench_pe
+      - name: Reproduce the committed baseline
+        run: |
+          baseline=$(mktemp -d)
+          trap 'rm -rf -- "$baseline"' EXIT
+          baseline_revision=3b8d3ab17b4cf792535d7eb45fbb2e92e1f5b18e
+          if ! git cat-file -e "${baseline_revision}^{commit}"; then
+            # GitHub retains this PR ref after a squash merge and branch deletion.
+            git fetch --no-tags https://github.com/PolicyEngine/policyengine-taxcalcbench.git refs/pull/1/head
+          fi
+          git archive "$baseline_revision" | tar -x -C "$baseline"
+          (
+            cd "$baseline"
+            "$GITHUB_WORKSPACE/.venv/bin/python" -m taxcalcbench_pe \
+              --fixtures "$GITHUB_WORKSPACE/.cache/tax-calc-bench/tax_calc_bench/ty24/test_data" \
+              --out "$RUNNER_TEMP/ty24-baseline.json"
+          )
+      - name: Check the full comparison grid
+        id: regression
+        run: |
+          counts=$(uv run python -m taxcalcbench_pe.regression results/ty24.json "$RUNNER_TEMP/ty24-baseline.json")
+          printf '%s\n' "$counts" | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('results/ty24.json') != ''
+        with:
+          name: ty24-comparison
+          path: results/ty24.json
+  match-count:
+    name: >-
+      Matches (returns ${{ needs.compare.outputs.before_returns }} to ${{ needs.compare.outputs.after_returns }};
+      cells ${{ needs.compare.outputs.before_cells }} to ${{ needs.compare.outputs.after_cells }};
+      unscored before ${{ needs.compare.outputs.before_unscored }} after ${{ needs.compare.outputs.after_unscored }})
+    needs: compare
+    runs-on: ubuntu-latest
+    steps:
+      - run: ':'
