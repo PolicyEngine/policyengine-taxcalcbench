@@ -26,7 +26,8 @@ jobs:
       - run: uv sync --frozen --python 3.13
       - run: uv run ruff check . && uv run ruff format --check .
       - run: bash scripts/fetch-ty24.sh
-      - run: uv run python -m pytest -q
+      # The compare-ty25 job runs tests/ty25 with its output captured.
+      - run: uv run python -m pytest -q --ignore=tests/ty25
       - run: uv run python -m taxcalcbench_pe
       - name: Reproduce the committed baseline
         run: |
@@ -69,10 +70,43 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
-      - run: uv sync --frozen --python 3.13
-      - run: bash scripts/fetch-ty25.sh
-      - run: uv run python -m pytest -q tests/ty25
-      - run: uv run python -m taxcalcbench_pe.ty25
+      - name: Test and compare TY25
+        shell: bash
+        run: |
+          check() {
+            local label=$1 status=0
+            shift
+            "$@" >"$RUNNER_TEMP/ty25-$label.log" 2>&1 || status=$?
+            if (( status )); then
+              printf 'TY25 %s failed (exit %d).\n' "$label" "$status"
+              return "$status"
+            fi
+            printf 'TY25 %s passed.\n' "$label"
+          }
+
+          reproduce_baseline() {
+            local baseline baseline_revision=980df7379501a591cf0bbab8fe3d11aa7af878c5
+            baseline=$(mktemp -d "$RUNNER_TEMP/ty25-baseline.XXXXXX") || return
+            if ! git cat-file -e "${baseline_revision}^{commit}"; then
+              git fetch --no-tags https://github.com/PolicyEngine/policyengine-taxcalcbench.git refs/pull/2/head || return
+            fi
+            git archive "$baseline_revision" | tar -x -C "$baseline" || return
+            (
+              cd "$baseline" || exit
+              "$GITHUB_WORKSPACE/.venv/bin/python" -m taxcalcbench_pe.ty25 \
+                --fixtures "$GITHUB_WORKSPACE/.cache/tax-calc-bench-ty25/tax_calc_bench/ty25/test_data" \
+                --out "$RUNNER_TEMP/ty25-baseline.json"
+            )
+          }
+
+          check setup uv sync --frozen --python 3.13
+          check fixtures bash scripts/fetch-ty25.sh
+          check tests .venv/bin/python -m pytest -q --tb=no -rN tests/ty25
+          check head .venv/bin/python -m taxcalcbench_pe.ty25 --out "$RUNNER_TEMP/ty25-head.json"
+          check baseline reproduce_baseline
+          .venv/bin/python -m taxcalcbench_pe.ty25.scoring "$RUNNER_TEMP/ty25-head.json" "$RUNNER_TEMP/ty25-baseline.json"

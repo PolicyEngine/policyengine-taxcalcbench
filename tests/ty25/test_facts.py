@@ -3,18 +3,21 @@ import json
 import shutil
 from collections import Counter
 from decimal import Decimal
+from io import BytesIO
 
 import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
-from pypdf import PdfReader
+from pypdf import PdfReader, PdfWriter
 
 from scripts.compare_facts import differences
 from taxcalcbench_pe.ty25.facts import (
     FACT_HASHES,
     LAYOUTS,
+    PRIOR_RETURN,
     _page_text,
     _read_boxes,
+    extract_document,
     extract_facts,
 )
 from taxcalcbench_pe.ty25.schema import Document, Fact, Facts
@@ -55,23 +58,48 @@ def test_every_pinned_pdf_parser_hash_and_provenance(fixture_root):
         for doc in facts.documents:
             counts[doc.form] += 1
             pdf = PdfReader(directory / doc.source)
-            text, first_page = _page_text(pdf.pages[0])
+            _, first_page = _page_text(pdf.pages[0])
+            overlay = dict(first_page)
             if doc.form == "1040":
+                layout = PRIOR_RETURN
                 assert all(fact.kind != "money" for fact in doc.facts)
                 _, second_page = _page_text(pdf.pages[1])
-                if (505.2, 118.2) in dict(first_page):
+                if (505.2, 118.2) in overlay:
                     prior_amount_boxes["11"] += 1
                 if (411.6, 436.1) in dict(second_page):
                     prior_amount_boxes["36"] += 1
             else:
+                layout = LAYOUTS[doc.form]
                 assert doc.owner is not None
             for fact in doc.facts:
-                if fact.kind == "money" and fact.value not in text:
+                position = layout[fact.kind][fact.box]
+                if overlay.get(position) != fact.value:
                     pytest.fail(
-                        f"{case}/{doc.source} box {fact.box} lacks text provenance"
+                        f"{case}/{doc.source} box {fact.box} lacks positioned text provenance"
                     )
     assert counts == FORM_COUNTS
     assert prior_amount_boxes == {"11": 19, "36": 5}
+
+
+def test_template_rejects_two_swapped_money_box_labels(fixture_root):
+    source = fixture_root / "ty25-ca-002" / "input" / "1099int_1.pdf"
+    writer = PdfWriter(clone_from=source)
+    page = writer.pages[0]
+    stream = page.get_contents()
+    labels = {
+        str(operands[0]): operands
+        for operands, operator in stream.operations
+        if operator == b"Tj"
+        and str(operands[0]) in ("Interest income", "Early withdrawal penalty")
+    }
+    interest = labels["Interest income"]
+    penalty = labels["Early withdrawal penalty"]
+    interest[0], penalty[0] = penalty[0], interest[0]
+    page.replace_contents(stream)
+    changed = BytesIO()
+    writer.write(changed)
+    with pytest.raises(ValueError, match="Unrecognized Form 1099-INT template"):
+        extract_document(source.name, changed.getvalue())
 
 
 @given(contents=st.binary(max_size=123))
@@ -136,15 +164,38 @@ def test_layout_rejects_a_box_it_cannot_read():
         _read_boxes(source, form, [(layout["money"]["2"], "0")], layout, ("1",))
 
 
-@pytest.mark.parametrize("printed", ["/", " / "])
-def test_a_text_box_holding_only_its_separator_is_blank(printed):
-    layout = LAYOUTS["1099-R"]
-    code = (layout["text"]["7"], "7")
-    state = layout["text"]["15"]
-    blank = _read_boxes("1099r_1.pdf", "1099-R", [code, (state, printed)], layout, ())
-    assert blank.values == {"7": "7"}
-    filled = _read_boxes("1099r_1.pdf", "1099-R", [code, (state, "CA/123")], layout, ())
-    assert filled.values["15"] == "CA/123"
+@pytest.mark.parametrize(
+    ("source", "form", "state_box", "other_box"),
+    [
+        ("1099r_1.pdf", "1099-R", "15", "7"),
+        ("w2g_1.pdf", "W-2G", "13", "3"),
+    ],
+)
+def test_state_id_box_holding_only_its_separator_is_blank(
+    source, form, state_box, other_box
+):
+    layout = LAYOUTS[form]
+    other = (layout["text"][other_box], "7")
+    state = layout["text"][state_box]
+    blank = _read_boxes(source, form, [other, (state, "/")], layout, ())
+    assert blank.values == {other_box: "7"}
+    filled = _read_boxes(source, form, [other, (state, "CA/123")], layout, ())
+    assert filled.values[state_box] == "CA/123"
+
+
+@pytest.mark.parametrize("printed", ["-", "/"])
+def test_1099b_description_preserves_punctuation(printed):
+    layout = LAYOUTS["1099-B"]
+    cells = [(layout["text"]["1a"], printed)]
+    doc = _read_boxes("1099b_1.pdf", "1099-B", cells, layout, ("1a",))
+    assert doc.values["1a"] == printed
+
+
+def test_1098_reads_the_overpaid_interest_refund():
+    doc = _read_boxes(
+        "1098_1.pdf", "1098", [((310.8, 604.2), "12.50")], LAYOUTS["1098"], ("4",)
+    )
+    assert doc.amount("4") == Decimal("12.50")
 
 
 def test_compare_reports_each_changed_missing_and_extra_value():

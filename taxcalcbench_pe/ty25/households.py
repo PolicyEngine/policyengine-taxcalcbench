@@ -15,11 +15,18 @@ FILING_STATUSES = {
     "head_of_household": "HEAD_OF_HOUSEHOLD",
     "qualifying_widower": "SURVIVING_SPOUSE",
 }
+_BLINDNESS_LINES = {
+    "us": ("12e", "15", "16", "19", "24", "28", "32", "33", "34", "35a", "37"),
+    "ca": ("32", "64", "97", "115", "111"),
+}
 
 
 def tax_age(birth_date: str) -> int:
     """An age is attained on the day before the birthday for income tax."""
-    born = date.fromisoformat(birth_date.replace("/", "-"))
+    try:
+        born = date.fromisoformat(birth_date.replace("/", "-"))
+    except (AttributeError, TypeError, ValueError):
+        raise ValueError("Invalid birth date in Form 1040 questionnaire") from None
     if born > date(YEAR, 12, 31):
         raise ValueError("Birth date follows tax year")
     return YEAR - born.year + ((born.month, born.day) == (1, 1))
@@ -86,7 +93,13 @@ def _childcare(
                 f"{form_name} identifies a care recipient outside the dependent roster.",
             )
             continue
-        recipient = people[first_dependent + int(person.removeprefix(prefix)) - 1]
+        try:
+            index = int(person.removeprefix(prefix)) - 1
+        except ValueError:
+            raise ValueError(f"Invalid person field for {form_name}") from None
+        if not 0 <= index < len(people) - first_dependent:
+            raise ValueError(f"Invalid dependent roster index for {form_name}")
+        recipient = people[first_dependent + index]
         if recipient["age"] < 13:
             costs += expense
         elif recipient["is_permanently_and_totally_disabled"]:
@@ -195,21 +208,36 @@ def build_household(
 ) -> tuple[dict, dict[str, list[Limitation]]]:
     """Return API inputs plus source/model limitations indexed by scored line."""
     if jurisdiction not in ("us", "ca"):
-        raise ValueError(f"Unsupported TY25 jurisdiction {jurisdiction}")
+        raise ValueError("Unsupported TY25 jurisdiction")
     limitations = defaultdict(list)
     raw = data["return_data"]
     form = raw["irs1040"]
-    status = FILING_STATUSES[form["filing_status"]]
+    try:
+        status = FILING_STATUSES[form["filing_status"]]
+    except (KeyError, TypeError):
+        raise ValueError("Invalid filing_status in Form 1040 questionnaire") from None
     tax_unit = {"filing_status": status}
     people = []
     roles = [("head", "tp")]
     if status == "JOINT":
         roles.append(("spouse", "sp"))
+    if any(form.get(f"{prefix}_blind") is None for _, prefix in roles):
+        source = (
+            "Form 540 exemption credit"
+            if jurisdiction == "ca"
+            else "Form 1040 standard deduction"
+        )
+        _limit(
+            limitations,
+            _BLINDNESS_LINES[jurisdiction],
+            "missing_input",
+            f"The current-year blindness answer is missing for a filer and can affect the {source}.",
+        )
     for role, prefix in roles:
         person = _person(role, form[f"{prefix}_date_of_birth"])
         person.update(
             is_full_time_student=form.get(f"{prefix}_student", False),
-            is_blind=form.get(f"{prefix}_blind", False),
+            is_blind=bool(form.get(f"{prefix}_blind")),
         )
         tax_unit[f"{role}_is_dependent_elsewhere"] = form.get(
             f"{prefix}_dependent", False
@@ -254,11 +282,13 @@ def build_household(
                 "unsupported_treatment",
                 "Separate-filer earned income credit requires a qualifying child and separation tests that the model does not enforce.",
             )
-    if status == "SURVIVING_SPOUSE" and int(basic["FilingStatus5YSDIED"]) not in (
-        YEAR - 1,
-        YEAR - 2,
-    ):
-        raise ValueError("Surviving-spouse status is outside the two-year window")
+    if status == "SURVIVING_SPOUSE":
+        try:
+            death_year = int(basic["FilingStatus5YSDIED"])
+        except (KeyError, TypeError, ValueError, OverflowError):
+            raise ValueError("Invalid FilingStatus5YSDIED in questionnaire") from None
+        if death_year not in (YEAR - 1, YEAR - 2):
+            raise ValueError("Surviving-spouse status is outside the two-year window")
 
     if raw.get("has_duplicate_ssn"):
         _limit(
@@ -281,7 +311,10 @@ def build_household(
     ca_data = data.get("ca_tax_return", {}).get("ca_return_data", {})
     if jurisdiction == "ca":
         ca_form = ca_data["ca_form540"]
-        location["county_fips"] = _california_counties()[ca_form["county_in_ca"]]
+        try:
+            location["county_fips"] = _california_counties()[ca_form["county_in_ca"]]
+        except (KeyError, TypeError):
+            raise ValueError("Invalid county_in_ca in Form 540 questionnaire") from None
         rent = ca_form.get("ca_special_credits", {})
         # The capped renter credit reads only whether qualifying rent is positive.
         people[0]["rent"] = int(

@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 from datetime import date, datetime
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from .limitations import Limitation
 from .schema import Document, Facts
@@ -100,17 +100,31 @@ _SCH_E_EXPENSES = ("advertising", "legal", "noFormAmortization", "noFormDeprecia
 
 def _add(record: dict, name: str, amount) -> None:
     if amount:
-        record[name] = record.get(name, 0) + float(amount)
+        try:
+            amount = float(amount)
+        except (ValueError, TypeError, OverflowError):
+            raise ValueError(f"Invalid amount for {name}") from None
+        record[name] = record.get(name, 0) + amount
+
+
+def _decimal(value, field: str) -> Decimal:
+    try:
+        return Decimal(value)
+    except (InvalidOperation, TypeError, ValueError):
+        raise ValueError(f"Invalid amount in {field}") from None
 
 
 def _sum_fields(record: dict, names) -> float:
     return sum(record.get(name) or 0 for name in names)
 
 
-def _date(value: str) -> date:
-    if "/" in value:
-        return datetime.strptime(value, "%m/%d/%Y").date()
-    return date.fromisoformat(value)
+def _date(value: str, field: str) -> date:
+    try:
+        if "/" in value:
+            return datetime.strptime(value, "%m/%d/%Y").date()
+        return date.fromisoformat(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"Invalid date in {field}") from None
 
 
 def _state_withholding(document: Document, state: str | None = None) -> Decimal:
@@ -144,9 +158,19 @@ class FinanceAdapter:
             self.documents[document.form].append(document)
         self.retirement_plan_owners = set()
 
-    def limit(self, effect: str, reason: str, status: str = "missing_input") -> None:
-        for line in _EFFECTS[effect][self.jurisdiction == "ca"]:
-            item = Limitation(status, reason)
+    def limit(
+        self,
+        effect: str,
+        reason: str,
+        status: str = "missing_input",
+        *,
+        federal_line: str | None = None,
+    ) -> None:
+        lines = _EFFECTS[effect][self.jurisdiction == "ca"]
+        if federal_line and self.jurisdiction == "us":
+            lines = (federal_line, *lines)
+        item = Limitation(status, reason)
+        for line in lines:
             if item not in self.limits[line]:
                 self.limits[line].append(item)
 
@@ -159,7 +183,7 @@ class FinanceAdapter:
             return [self.head]
         if owner == "spouse" and self.unit["filing_status"] == "JOINT":
             return [self.people[1]]
-        raise ValueError(f"Financial source has no filer with role {owner!r}")
+        raise ValueError("Financial source owner field does not identify a filer")
 
     def questionnaire_documents(self, form: str, rows: list) -> list:
         documents = self.documents[form]
@@ -321,8 +345,8 @@ class FinanceAdapter:
                 and sold
                 and bought.lower() not in {"various", "unknown", "inherited"}
             ):
-                acquired = _date(bought)
-                disposed = _date(sold)
+                acquired = _date(bought, f"{doc.source} box 1b")
+                disposed = _date(sold, f"{doc.source} box 1c")
                 from_dates = (disposed.year, disposed.month, disposed.day) > (
                     acquired.year + 1,
                     acquired.month,
@@ -376,9 +400,14 @@ class FinanceAdapter:
             (person,) = self.persons(owner)
             codes = doc.values["7"]
             supplement = row.get("supplemental_inputs", {})
-            ira = doc.values.get("7_ira") or supplement.get("typeOfIRA")
+            questionnaire_ira = supplement.get("typeOfIRA")
+            ira = doc.values.get("7_ira") or questionnaire_ira
             override = row.get("taxableAmountOR")
-            taxable = doc.amount("2a") if override is None else Decimal(str(override))
+            taxable = (
+                doc.amount("2a")
+                if override is None
+                else _decimal(str(override), "Form 1099-R taxableAmountOR")
+            )
             if override is None and (
                 doc.values.get("2b_unknown")
                 or ("2a" not in doc.values and not any(c in codes for c in "GHQ"))
@@ -423,18 +452,12 @@ class FinanceAdapter:
                     "income",
                     "Form 1099-R rollover requires reconciliation of the reported taxable amount.",
                 )
+        ira_contributions = self.data.get("ira", {})
+        traditional = ira_contributions.get("IRAcontributionTP")
+        roth = ira_contributions.get("rothIRAcontributionTP")
         if self.data.get("ira_contributions_credits_screen") is not False:
-            ira = self.data.get("ira", {})
-            _add(
-                self.head,
-                "traditional_ira_contributions_desired",
-                ira.get("IRAcontributionTP"),
-            )
-            _add(
-                self.head,
-                "roth_ira_contributions_desired",
-                ira.get("rothIRAcontributionTP"),
-            )
+            _add(self.head, "traditional_ira_contributions_desired", traditional)
+            _add(self.head, "roth_ira_contributions_desired", roth)
 
     def businesses(self) -> None:
         businesses = self.data.get("irs1040_schedulec", [])
@@ -448,7 +471,12 @@ class FinanceAdapter:
         ):
             for doc in self.documents[form]:
                 fields = doc.source.split("_schedule-c-")
-                index = int(fields[1].split("-")[0]) - 1 if len(fields) > 1 else 0
+                try:
+                    index = int(fields[1].split("-")[0]) - 1 if len(fields) > 1 else 0
+                except ValueError:
+                    raise ValueError(
+                        f"{doc.source}: invalid Schedule C index"
+                    ) from None
                 if index >= len(businesses):
                     raise ValueError(f"{doc.source}: no matching Schedule C")
                 revenue[index] += float(sum(doc.amount(box) for box in boxes))
@@ -552,9 +580,14 @@ class FinanceAdapter:
 
         rental_qbi = defaultdict(set)
         for rental in self.data.get("scherentslist", []):
-            owner = {None: "taxpayer", "T": "taxpayer", "S": "spouse", "J": "joint"}[
-                rental.get("OWNER")
-            ]
+            owner = {
+                None: "taxpayer",
+                "T": "taxpayer",
+                "S": "spouse",
+                "J": "joint",
+            }.get(rental.get("OWNER"))
+            if owner is None:
+                raise ValueError("Schedule E OWNER field does not identify a filer")
             people = self.persons(owner)
             net = _sum_fields(
                 rental, ("otherIncome", "rents", "royalties")
@@ -609,7 +642,10 @@ class FinanceAdapter:
                 person,
                 "unemployment_compensation",
                 doc.amount("1")
-                - Decimal(supplement.get("g_amount_repaid_current_year", 0)),
+                - _decimal(
+                    supplement.get("g_amount_repaid_current_year", 0),
+                    "Form 1099-G g_amount_repaid_current_year",
+                ),
             )
             if doc.amount("2"):
                 self.limit(
@@ -622,6 +658,14 @@ class FinanceAdapter:
         for row in self.data.get("ssa_1099", {}).get("ssa_1099_grp", []):
             (person,) = self.persons(row["ssa_who_applies_to"])
             _add(person, "social_security", row.get("ssa_net_benefits", 0))
+            if row.get("ssa_lump_sum_benefits"):
+                # California subtracts taxable Social Security, but federal AGI still
+                # feeds state deduction and credit calculations.
+                self.limit(
+                    "income",
+                    "Form 1040 line 6b lump-sum election needs prior-year Social Security and income facts.",
+                    federal_line="6b",
+                )
             _add(
                 person,
                 "medical_expense_health_insurance_premiums",
@@ -630,33 +674,41 @@ class FinanceAdapter:
                 ),
             )
         reported_interest = {}
-        if schedule.get("paid_student_loan_interest"):
-            for owner, field in (
-                ("taxpayer", "student_interest"),
-                ("spouse", "student_interest_spouse"),
-            ):
-                if amount := schedule.get(field):
-                    reported_interest[owner] = amount
-                    (person,) = self.persons(owner)
-                    _add(person, "student_loan_interest", amount)
+        paid_student_loan_interest = schedule.get("paid_student_loan_interest")
+        for owner, field in (
+            ("taxpayer", "student_interest"),
+            ("spouse", "student_interest_spouse"),
+        ):
+            amount = schedule.get(field)
+            if not paid_student_loan_interest or amount is None:
+                continue
+            reported_interest[owner] = _decimal(str(amount), field)
+            if amount:
+                (person,) = self.persons(owner)
+                _add(person, "student_loan_interest", amount)
+        documented_interest = defaultdict(Decimal)
         for doc in self.documents["1098-E"]:
-            (person,) = self.persons(doc.owner)
-            if amount := reported_interest.get(doc.owner):
-                if doc.amount("1") != Decimal(str(amount)):
+            documented_interest[doc.owner] += doc.amount("1")
+        for owner, total in documented_interest.items():
+            (person,) = self.persons(owner)
+            if owner in reported_interest:
+                if total != reported_interest[owner]:
                     self.limit(
                         "adjustment",
-                        "Form 1098-E box 1 and the Schedule 1 loan interest amount differ.",
+                        "The sum of Form 1098-E box 1 amounts and the Schedule 1 loan interest amount differ.",
                         "ambiguous_source",
                     )
             else:
-                _add(person, "student_loan_interest", doc.amount("1"))
+                _add(person, "student_loan_interest", total)
+        head_educator_expense = schedule.get("tp_educator_exp_amount")
+        spouse_educator_expense = schedule.get("sp_educator_exp_amount")
         if schedule.get("qualified_educator"):
-            _add(self.head, "educator_expense", schedule.get("tp_educator_exp_amount"))
-            if schedule.get("sp_educator_exp_amount"):
+            _add(self.head, "educator_expense", head_educator_expense)
+            if spouse_educator_expense:
                 _add(
                     self.persons("spouse")[0],
                     "educator_expense",
-                    schedule["sp_educator_exp_amount"],
+                    spouse_educator_expense,
                 )
 
         income = self.data.get("addtl_income", {})
@@ -664,10 +716,10 @@ class FinanceAdapter:
         alimony_income = income.get("alimonyReceivedTP", 0)
         alimony_paid = adjustments.get("alimonyPaidAmount", 0)
         divorces = {
-            _date(value).year
-            for value in (
-                income.get("alimonyRecDate"),
-                adjustments.get("alimonyPaidDate"),
+            _date(value, field).year
+            for value, field in (
+                (income.get("alimonyRecDate"), "alimonyRecDate"),
+                (adjustments.get("alimonyPaidDate"), "alimonyPaidDate"),
             )
             if value
         }
@@ -706,9 +758,11 @@ class FinanceAdapter:
             # Gambling winnings are available to the wagering-loss formula. Federal
             # gross income reads miscellaneous_income rather than gambling_winnings.
             _add(person, "miscellaneous_income", doc.amount("1"))
-        if self.data.get("oth_adjustments") or _sum_fields(
-            adjustments, ("attorneyFees", "attorneyFeesIRSAward")
-        ):
+        attorney_fees = [
+            adjustments.get(field) or 0
+            for field in ("attorneyFees", "attorneyFeesIRSAward")
+        ]
+        if self.data.get("oth_adjustments") or sum(attorney_fees):
             self.limit(
                 "adjustment",
                 "Schedule 1 other adjustments for jury pay, repayment and attorney fees lack corresponding inputs.",
@@ -740,6 +794,14 @@ class FinanceAdapter:
                 _add(
                     person, "home_mortgage_interest", doc.amount("1") + doc.amount("6")
                 )
+            if doc.amount("4"):
+                # A taxable recovery belongs in Schedule 1 other income and can
+                # change AGI-dependent deductions.
+                self.limit(
+                    "income",
+                    "Form 1098 box 4 interest refund needs a prior-year tax-benefit determination.",
+                    federal_line="8",
+                )
             if index > 1:
                 self.limit(
                     "deduction",
@@ -749,12 +811,9 @@ class FinanceAdapter:
             position = ("first", "second")[index] + "_home_mortgage"
             _add(self.unit, position + "_balance", doc.amount("2"))
             if origin := doc.values.get("3"):
-                self.unit[position + "_origination_year"] = _date(origin).year
-            if doc.amount("4"):
-                self.limit(
-                    "deduction",
-                    "Form 1098 box 4 interest refund needs a prior-year tax-benefit determination.",
-                )
+                self.unit[position + "_origination_year"] = _date(
+                    origin, f"{doc.source} box 3"
+                ).year
             if doc.amount("5"):
                 self.limit(
                     "deduction",
@@ -773,7 +832,7 @@ class FinanceAdapter:
             # The filer selected general sales tax in lieu of income tax.
             self.unit.update(state_withheld_income_tax=0, local_income_tax=0)
         _add(self.head, "real_estate_taxes", taxes.get("taxRE"))
-        if taxes.get("taxPP") or taxes.get("taxAmt1"):
+        if any((taxes.get("taxPP"), taxes.get("taxAmt1"))):
             self.limit(
                 "deduction",
                 "Schedule A separately reported personal property or other tax has no matching deduction input.",
@@ -805,7 +864,7 @@ class FinanceAdapter:
             _sum_fields(gifts, ("cash60", "qualifiedContrCash")),
         )
         _add(self.head, "charitable_non_cash_donations", gifts.get("nonCash50"))
-        if self.data.get("f8283list") or any(
+        special_gifts = [
             gifts.get(key)
             for key in (
                 "cash30",
@@ -817,7 +876,8 @@ class FinanceAdapter:
                 "nonCash30CO",
                 "noncash50CO",
             )
-        ):
+        ]
+        if self.data.get("f8283list") or any(special_gifts):
             self.limit(
                 "deduction",
                 "Form 8283 and Schedule A donation categories, valuation or carryovers need separate inputs.",
@@ -891,9 +951,14 @@ class FinanceAdapter:
                 filer_count = 2 if self.unit["filing_status"] == "JOINT" else 1
                 person = self.people[filer_count + index]
             else:
-                (person,) = self.persons(
-                    {"taxpayer_info": "taxpayer", "spouse_info": "spouse"}[student_role]
+                owner = {"taxpayer_info": "taxpayer", "spouse_info": "spouse"}.get(
+                    student_role
                 )
+                if owner is None:
+                    raise ValueError(
+                        "Form 8863 student field does not identify a filer"
+                    )
+                (person,) = self.persons(owner)
             received = any(
                 s.get("current_year_1098t_received")
                 for s in student["educational_institution_group"]
@@ -929,10 +994,12 @@ class FinanceAdapter:
                 )
 
     def form_limits(self) -> None:
-        if any(
-            any(self.data.get(form, {}).values())
+        ira_adjustments = [
+            value
             for form in ("f8606_di", "f8606_rd", "f8606_ui")
-        ):
+            for value in self.data.get(form, {}).values()
+        ]
+        if any(ira_adjustments):
             self.limit(
                 "income",
                 "Form 8606 taxable IRA distribution or conversion needs basis and account balances.",
@@ -944,7 +1011,7 @@ class FinanceAdapter:
                 for field, value in hsa.items()
                 if field not in {"hsaContribCurYrTP", "hsaContribCurYrSP"}
             }
-        if any(hsa.values()) or self.documents["1099-SA"]:
+        if any(tuple(hsa.values())) or self.documents["1099-SA"]:
             effect = "income" if self.documents["1099-SA"] else "adjustment"
             self.limit(
                 effect,
@@ -956,7 +1023,7 @@ class FinanceAdapter:
                     "Form 540 line 63 can include California HSA distribution additional tax not modeled in line 64.",
                     "unsupported_treatment",
                 )
-        if any(self.data.get("f6251", {}).values()):
+        if any(tuple(self.data.get("f6251", {}).values())):
             self.limit(
                 "amt",
                 "Form 6251 and Schedule P (540) need the case-specific AMT adjustments.",
@@ -970,9 +1037,10 @@ class FinanceAdapter:
                 "deduction",
                 "Form 8396 reduces the Schedule A mortgage interest deduction by the credit.",
             )
-        if any(self.data.get("f8960", {}).values()):
+        if any(tuple(self.data.get("f8960", {}).values())):
+            # Schedule 2 Part II flows to Form 1040 line 23 after the CTC.
             self.limit(
-                "federal_credit",
+                "additional_tax",
                 "Form 8960 requires the case-specific net investment income adjustments.",
             )
         if self.data.get("check_sch_r_calc"):
@@ -996,6 +1064,10 @@ class FinanceAdapter:
         self.unit["local_income_tax"] = float(
             sum(doc.amount("19") + doc.amount("19.2") for doc in self.documents["W-2"])
         )
+        form = self.data["irs1040"]
+        quarterly_payments = [
+            form.get(f"estimated_tax_payment_{i}") or 0 for i in range(1, 5)
+        ]
         if self.jurisdiction == "ca":
             return {
                 "71": float(sum(_state_withholding(doc, "CA") for doc in documents))
@@ -1018,19 +1090,16 @@ class FinanceAdapter:
             Decimal(0),
             sum(doc.amount("6") - doc.amount("5") * Decimal("0.0145") for doc in wages),
         )
-        form = self.data["irs1040"]
         estimated = _sum_fields(
             form, ("prior_year_overpayment_applied", "applied_prior_year_refund")
         )
         if form.get("paid_estimated_tax_pmts") is not False:
-            estimated += _sum_fields(
-                form, (f"estimated_tax_payment_{i}" for i in range(1, 5))
-            )
+            estimated += sum(quarterly_payments)
         return {"25d": float(federal_withholding), "26": float(estimated)}
 
 
 def _sum_fields_by_row(rows: list[dict], name: str) -> Decimal:
-    return sum((Decimal(str(row.get(name) or 0)) for row in rows), Decimal(0))
+    return sum((_decimal(str(row.get(name) or 0), name) for row in rows), Decimal(0))
 
 
 def add_finances(

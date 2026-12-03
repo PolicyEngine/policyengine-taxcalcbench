@@ -59,11 +59,16 @@ def main() -> int:
         try:
             independent = Facts.from_dict(json.loads(files[case].read_text()))
         except (ValueError, OSError) as error:
+            reason = (
+                "Cannot read transcription file"
+                if isinstance(error, (OSError, UnicodeError))
+                else str(error)
+            )
             findings.append(
                 {
                     "case": case,
                     "difference": "invalid transcription",
-                    "reason": str(error),
+                    "reason": reason,
                 }
             )
             continue

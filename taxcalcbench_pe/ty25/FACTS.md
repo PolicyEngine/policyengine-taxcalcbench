@@ -25,8 +25,9 @@ shows how to preserve punctuation and an explicit zero.
 }
 ```
 
-Record each box once per document. Leave a blank box out of the array, including
-a state box that prints only its `/` separator. Use
+Record each box once per document. Leave a blank box out of the array. A lone
+`/` marks a blank state and payer's state ID in Form 1099-R box 15 and Form
+W-2G box 13. Preserve punctuation in other text boxes. Use
 `money` for dollar amounts, preserving the sign, commas, decimal point and
 cents as printed. Use `date` for dates printed with slashes, `checkbox` for
 boxes marked with a visible `X`, `ssn` for SSNs with the printed hyphens, and
@@ -39,7 +40,7 @@ newline. The per-case SHA-256 hashes cover these canonical bytes.
 ## Box identifiers
 
 Use the printed box number, including lowercase letters where present. The table
-lists the populated box identifiers for the pinned files. The additional keys
+lists the supported box identifiers for the pinned templates. The additional keys
 identify printed fields without a unique box number. Current-year payee forms list
 the recipient's name and SSN as `recipient_name` and `recipient_ssn`. The W-2 uses
 its printed identity boxes.
@@ -49,7 +50,7 @@ its printed identity boxes.
 | `1040` | | `taxpayer_first_name`, `taxpayer_last_name`, `taxpayer_ssn`, corresponding `spouse_*` keys, `city`, `state`, `zip_code`, and `dependent_name.N`, `dependent_ssn.N`, `dependent_relationship.N` with rows numbered from 1 |
 | `W-2` | `1`–`8`, `10`, `11`, `12a`, `12b`, `12d`, `16`–`19` | `a` for SSN, `b` for EIN, `c_name` for employer name, `e_first_name`, `e_last_name`, `12a_code`, `12b_code`, `12d_code`, `13_retirement`, `14` for the full visible entry, `15` for state and `15_id` for employer state ID |
 | `W-2G` | `1`, `4`, `14`, `15` | `calendar_year_suffix`, `2` for date, `3` for wager type, `13` for the state and payer's state ID as printed |
-| `1098` | `1`, `2` | `calendar_year`, `3` for date |
+| `1098` | `1`, `2`, `4` | `calendar_year`, `3` for date |
 | `1098-E` | `1` | Standard recipient fields |
 | `1098-T` | `1` | `8` for the half-time checkbox, `filer_tin` for the school’s employer identification number |
 | `1099-B` | `1d`, `1e` | `8949` for the applicable Form 8949 checkbox letter, `1a` for description, `1b` and `1c` for dates, `2_long` for the long-term checkbox |

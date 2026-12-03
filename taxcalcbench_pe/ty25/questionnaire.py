@@ -41,7 +41,10 @@ def _unwrap(node):
 
 def read_questionnaire(content: bytes) -> dict:
     """Validate the questionnaire against the ledger before any mapping."""
-    raw = json.loads(content)
+    try:
+        raw = json.loads(content)
+    except ValueError:
+        raise ValueError("Invalid JSON in remaining_data.json") from None
     if (
         not isinstance(raw, dict)
         or raw.keys() != {"input"}

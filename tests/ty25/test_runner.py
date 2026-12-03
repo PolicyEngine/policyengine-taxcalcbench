@@ -11,6 +11,7 @@ from taxcalcbench_pe.lines import model_amount
 from taxcalcbench_pe.ty25 import __main__ as runner
 from taxcalcbench_pe.ty25 import corpus
 from taxcalcbench_pe.ty25.lines import INPUT_ECHO_LINES, LINES, extra_variables
+from taxcalcbench_pe.ty25.scoring import changed_cells
 
 
 def input_files(directory: Path):
@@ -121,7 +122,12 @@ def test_calculates_before_reading_comparison_key(monkeypatch):
     monkeypatch.setattr(
         runner, "read_expected", lambda *args, **kwargs: {"1a": 90, "25d": 0}
     )
-    monkeypatch.setattr(runner, "model_amount", lambda line, result: 100)
+
+    def project_amount(line, result, disability_pension_wages):
+        assert disability_pension_wages == 10
+        return 90 if line.number == "1a" else 100
+
+    monkeypatch.setattr(runner, "project_amount", project_amount)
     monkeypatch.setattr(runner, "tax_table_diagnostic", lambda *args: [])
     rows = runner.evaluate_case(case)
     assert len(rows) == 19
@@ -137,21 +143,85 @@ def test_calculates_before_reading_comparison_key(monkeypatch):
     assert summary["by_case"][case.name] == summary["statuses"]
 
 
-def test_cli_report_metadata_and_paths(tmp_path, monkeypatch):
+@pytest.mark.parametrize("show_summary", [True, False])
+def test_cli_report_metadata_and_paths(tmp_path, monkeypatch, capsys, show_summary):
     fixtures = tmp_path / "fixtures"
     output = tmp_path / "report.json"
-    monkeypatch.setattr(
-        "sys.argv", ["ty25", "--fixtures", str(fixtures), "--out", str(output)]
-    )
+    argv = ["ty25", "--fixtures", str(fixtures), "--out", str(output)]
+    if show_summary:
+        argv.append("--summary")
+    monkeypatch.setattr("sys.argv", argv)
+
+    case = SimpleNamespace(name="synthetic-case")
 
     def verified_cases(directory):
         assert directory == fixtures
-        return []
+        return [case]
 
     monkeypatch.setattr(runner, "verified_cases", verified_cases)
     monkeypatch.setattr(runner, "version", lambda name: "0.0")
+    monkeypatch.setattr(
+        runner,
+        "evaluate_case",
+        lambda case: [
+            {"case": case.name, "status": "exact", "jurisdiction": "us", "line": "1a"}
+        ],
+    )
     runner.main()
+    stdout, stderr = capsys.readouterr()
+    first_line, _, remainder = stdout.partition("\n")
+    assert first_line == f"Wrote {output} (1 cases, 1 rows)"
+    assert not stderr
     report = json.loads(output.read_text())
+    if show_summary:
+        assert json.loads(remainder) == report["summary"]
+    else:
+        assert not remainder
     assert report["evaluation_only"]["notice"] == EVALUATION_NOTICE
     assert report["evaluation_only"]["canaries"] == list(EVALUATION_CANARIES)
     assert report["packages"]["pypdf"] == "0.0"
+
+
+ALLOWANCE = frozenset({("synthetic-case", "32", "different", "missing_input")})
+
+
+def report(**changes):
+    row = {
+        "case": "synthetic-case",
+        "line": "32",
+        "status": "different",
+        "reference": 100,
+        "model_rounded": 110,
+    }
+    return {"rows": [row | changes]}
+
+
+@pytest.mark.parametrize(
+    ("head", "baseline", "fails"),
+    [
+        (report(status="missing_input"), report(), False),
+        (report(status="unsupported"), report(), True),
+        (report(status="missing_input"), report(status="exact"), True),
+        (report(line="31", status="exact"), report(line="31"), True),
+        (report(status="missing_input", model_rounded=109), report(), True),
+        (report(status="missing_input", reference=101), report(), True),
+        # A listed move must happen, and a listed cell must exist.
+        (report(), report(), True),
+        (report(line="31"), report(line="31"), True),
+    ],
+)
+def test_grid_requires_each_change_to_match_the_allowance(head, baseline, fails):
+    assert bool(changed_cells(head, baseline, allowed=ALLOWANCE)) is fails
+
+
+def test_grid_requires_the_same_cells_and_rejects_duplicates():
+    head = report()
+    baseline = report()
+    head["rows"].append(report(line="31")["rows"][0])
+    assert changed_cells(head, baseline, allowed=frozenset()) == {
+        ("synthetic-case", "31")
+    }
+
+    head["rows"].extend(baseline["rows"])
+    with pytest.raises(ValueError, match="Duplicate comparison cell"):
+        changed_cells(head, baseline, allowed=frozenset())

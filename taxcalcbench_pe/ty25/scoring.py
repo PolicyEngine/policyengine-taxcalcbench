@@ -1,9 +1,21 @@
-"""Classify one TY25 comparison with TY24 whole-dollar rounding."""
+"""Classify TY25 comparison cells and check the full grid."""
 
+import argparse
+import json
 from dataclasses import asdict
+from pathlib import Path
 
 from ..scoring import compare_amount
 from .limitations import LIMITATION_STATUSES, Limitation
+
+ALLOWED_STATUS_CHANGES = frozenset(
+    {
+        # Missing current-year taxpayer blindness answer on Form 540.
+        ("ty25-ca-002", "32", "different", "missing_input"),
+        # Missing current-year filer blindness answers on Form 540.
+        ("ty25-ca-004", "32", "different", "missing_input"),
+    }
+)
 
 
 def score(
@@ -38,3 +50,57 @@ def score(
             input_difference=None if reference is None else rounded - reference,
         )
     return row
+
+
+def _cells(report):
+    cells = {}
+    for row in report["rows"]:
+        key = (row["case"], row["line"])
+        if key in cells:
+            raise ValueError("Duplicate comparison cell")
+        cells[key] = (row["status"], row["reference"], row["model_rounded"])
+    if not cells:
+        raise ValueError("Empty comparison grid")
+    return cells
+
+
+def changed_cells(head, baseline, *, allowed=ALLOWED_STATUS_CHANGES):
+    """Return cells that moved other than as listed, or listed moves that failed."""
+    before, after = _cells(baseline), _cells(head)
+    moves = {(case, line): (old, new) for case, line, old, new in allowed}
+    failures = (before.keys() ^ after.keys()) | (
+        moves.keys() - before.keys() - after.keys()
+    )
+    for key in before.keys() & after.keys():
+        old_status, old_reference, old_rounded = before[key]
+        new_status, new_reference, new_rounded = after[key]
+        if (
+            old_reference != new_reference
+            or old_rounded != new_rounded
+            or (old_status, new_status) != moves.get(key, (old_status, old_status))
+        ):
+            failures.add(key)
+    return failures
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("head", type=Path)
+    parser.add_argument("baseline", type=Path)
+    args = parser.parse_args()
+    try:
+        head = json.loads(args.head.read_text())
+        baseline = json.loads(args.baseline.read_text())
+        failures = len(changed_cells(head, baseline))
+    except (OSError, ValueError, KeyError, TypeError):
+        print("TY25 grid check failed (1 invalid report).")
+        return 1
+    if failures:
+        print(f"TY25 grid check failed ({failures} failing cells).")
+        return 1
+    print("TY25 grid check passed (0 failing cells).")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

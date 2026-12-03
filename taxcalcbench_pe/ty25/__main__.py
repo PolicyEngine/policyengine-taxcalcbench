@@ -2,14 +2,12 @@
 
 import argparse
 import json
-import sys
 from collections import Counter, defaultdict
 from importlib.metadata import version
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from ..corpus import EVALUATION_CANARIES, EVALUATION_NOTICE, REVISION
-from ..lines import model_amount
 from .corpus import FIXTURES, Fixture, verified_cases
 from .facts import extract_documents
 from .finances import add_finances
@@ -18,6 +16,7 @@ from .lines import (
     INPUT_ECHO_LINES,
     LINES,
     extra_variables,
+    project_amount,
     read_expected,
     tax_table_diagnostic,
 )
@@ -78,9 +77,7 @@ def evaluate_case(case: Fixture) -> list[dict]:
         elif line.unsupported_reason:
             actual = None
         else:
-            actual = model_amount(line, result)
-            if number == "1a" and disability_pension_wages:
-                actual = max(0, actual - disability_pension_wages)
+            actual = project_amount(line, result, disability_pension_wages)
         row = score(
             expected.get(number),
             actual,
@@ -121,12 +118,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fixtures", type=Path, default=FIXTURES)
     parser.add_argument("--out", type=Path, default=Path("results/ty25.json"))
+    parser.add_argument(
+        "--summary", action="store_true", help="Print the local summary"
+    )
     args = parser.parse_args()
 
     cases = verified_cases(args.fixtures)
     rows = []
-    for i, case in enumerate(cases, 1):
-        print(f"[{i}/{len(cases)}] {case.name}", file=sys.stderr, flush=True)
+    for case in cases:
         rows.extend(evaluate_case(case))
     summary = summarize(rows)
     report = {
@@ -157,7 +156,9 @@ def main() -> None:
         json.dump(report, tmp, indent=2, allow_nan=False)
         tmp.write("\n")
     Path(tmp.name).replace(args.out)
-    print(json.dumps(summary, indent=2))
+    print(f"Wrote {args.out} ({len(cases)} cases, {len(rows)} rows)")
+    if args.summary:
+        print(json.dumps(summary, indent=2))
 
 
 if __name__ == "__main__":

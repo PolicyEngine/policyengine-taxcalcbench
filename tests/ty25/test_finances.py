@@ -138,16 +138,19 @@ def test_false_student_loan_gate_ignores_stale_taxpayer_and_spouse_amounts():
     assert "student_loan_interest" not in model_household["people"][0]
 
 
-@pytest.mark.parametrize("document_amount", ["100.45", "125"])
+@pytest.mark.parametrize(
+    ("reported", "document_amount", "agree"),
+    [(100.45, "100.45", True), (100.45, "125", False), (0, "125", False)],
+)
 def test_true_student_loan_gate_checks_1098e_without_duplicate_interest(
-    document_amount,
+    reported, document_amount, agree
 ):
     data = {
         "return_data": {
             "irs1040": {},
             "irs1040_schedule1": {
                 "paid_student_loan_interest": True,
-                "student_interest": 100.45,
+                "student_interest": reported,
             },
         }
     }
@@ -156,13 +159,111 @@ def test_true_student_loan_gate_checks_1098e_without_duplicate_interest(
 
     limits, _, _ = add_finances(data, facts, model_household, "us")
 
-    assert model_household["people"][0]["student_loan_interest"] == 100.45
-    if document_amount == "100.45":
+    assert model_household["people"][0].get("student_loan_interest", 0) == reported
+    if agree:
         assert limits == {}
     else:
         [limit] = limits["10"]
         assert limit.status == "ambiguous_source"
         assert "1098-E" in limit.reason
+
+
+def test_student_loan_questionnaire_total_matches_multiple_servicers_per_owner():
+    data = {
+        "return_data": {
+            "irs1040": {},
+            "irs1040_schedule1": {
+                "paid_student_loan_interest": True,
+                "student_interest": 100.45,
+                "student_interest_spouse": 200,
+            },
+        }
+    }
+    spouse_document = SourceDocument("1098-E", **{"1": "200"})
+    spouse_document.owner = "spouse"
+    facts = Sources(
+        SourceDocument("1098-E", **{"1": "35.10"}),
+        SourceDocument("1098-E", **{"1": "65.35"}),
+        spouse_document,
+    )
+    model_household = household()
+    model_household["people"].append({})
+    model_household["tax_unit"]["filing_status"] = "JOINT"
+
+    limits, _, _ = add_finances(data, facts, model_household, "us")
+
+    assert limits == {}
+    assert [
+        person["student_loan_interest"] for person in model_household["people"]
+    ] == [
+        100.45,
+        200,
+    ]
+
+
+def test_niit_limits_total_tax_without_limiting_ctc_or_payments():
+    data = {"return_data": {"irs1040": {}, "f8960": {"otherMods": 100}}}
+
+    limits, _, _ = add_finances(data, Sources(), household(), "us")
+
+    assert limits.keys() == {"24", "34", "35a", "37"}
+    assert all("8960" in limitation[0].reason for limitation in limits.values())
+
+
+@pytest.mark.parametrize("prior_mortgages", [0, 2])
+def test_mortgage_interest_refund_limits_income_and_deductions(prior_mortgages):
+    data = {"return_data": {"irs1040": {}}}
+    facts = Sources(
+        *[SourceDocument("1098") for _ in range(prior_mortgages)],
+        SourceDocument("1098", **{"4": "100"}),
+    )
+
+    limits, _, _ = add_finances(data, facts, household(), "us")
+
+    for line in ("8", "9", "11a", "12e", "15", "16", "19", "24", "27a", "28", "29"):
+        assert any("Form 1098 box 4" in limit.reason for limit in limits[line])
+    assert not limits.keys() & {"1a", "25d", "26"}
+
+
+@pytest.mark.parametrize("jurisdiction", ["us", "ca"])
+def test_lump_sum_benefits_limit_taxable_income_followers(jurisdiction):
+    row = {
+        "ssa_who_applies_to": "taxpayer",
+        "ssa_net_benefits": 500,
+        "ssa_lump_sum_benefits": 0,
+    }
+    data = {"return_data": {"irs1040": {}, "ssa_1099": {"ssa_1099_grp": [row]}}}
+
+    limits, _, _ = add_finances(data, Sources(), household(), jurisdiction)
+    assert limits == {}
+
+    row["ssa_lump_sum_benefits"] = 100
+    model_household = household()
+    limits, _, _ = add_finances(data, Sources(), model_household, jurisdiction)
+
+    assert model_household["people"][0]["social_security"] == 500
+    assert not limits.keys() & {"6a", "25d", "26", "71"}
+    affected = (
+        {"6b", "9", "10", "11a", "12e", "15", "16", "19", "24", "27a", "28", "29"}
+        if jurisdiction == "us"
+        else {"13", "17", "18", "19", "31", "32", "64", "75", "76"}
+    )
+    assert affected <= limits.keys()
+    assert all(
+        "lump-sum election" in limitation[0].reason for limitation in limits.values()
+    )
+
+
+def test_malformed_mortgage_date_names_source_box():
+    data = {"return_data": {"irs1040": {}}}
+    facts = Sources(SourceDocument("1098", **{"3": "synthetic/bad/date"}))
+
+    with pytest.raises(
+        ValueError, match=r"^Invalid date in source_1098\.pdf box 3$"
+    ) as failure:
+        add_finances(data, facts, household(), "us")
+
+    assert failure.value.__suppress_context__
 
 
 def test_false_payment_ira_and_hsa_gates_ignore_stale_amounts():

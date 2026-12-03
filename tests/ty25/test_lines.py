@@ -12,6 +12,7 @@ from taxcalcbench_pe.ty25.lines import (
     FORM_PATH,
     LINES,
     YEAR_PATH,
+    project_amount,
     read_expected,
     tax_table_diagnostic,
     xml_paths,
@@ -72,6 +73,16 @@ def test_xml_requires_single_form_correct_year_and_unique_integer_amounts(jurisd
     xml, _ = make_form(jurisdiction, year="2024")
     with pytest.raises(ValueError, match="Expected one TY25"):
         read_expected(ElementTree.tostring(xml), jurisdiction)
+
+
+def test_disability_pension_projection_requires_pension_in_model_wages():
+    line = next(line for line in LINES["us"] if line.number == "1a")
+    person = SimpleNamespace(irs_employment_income=99, is_tax_unit_dependent=False)
+    result = SimpleNamespace(person=[person])
+    assert project_amount(line, result, 9) == 90
+    assert project_amount(line, result, 99) == 0
+    with pytest.raises(ValueError, match="below pension wages for line 1a"):
+        project_amount(line, result, 100)
 
 
 @given(st.integers(-100_000_000, 100_000_000))

@@ -5,16 +5,37 @@ Each layout identifies the baseline of its populated boxes in PDF points. Body
 text in an unrecognized region fails instead of drifting into a neighboring box.
 """
 
-import re
+import json
 from collections.abc import Mapping
+from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 
 from pypdf import PdfReader
+from pypdf.errors import PyPdfError
 
 from .schema import Document, Fact, Facts, form_for_source
 
 FACT_HASHES = Path(__file__).with_name("facts_hashes.json")
+
+# SHA-256 of the positioned text in the printed template fonts, by page.
+# The 1040 fingerprint covers both pages of the prior-year form.
+TEMPLATE_HASHES = {
+    "1040": "06b2dce6fd3b41cf689fe7742bbac043e635ea2a835be3e54a2dd6135d838f8b",
+    "W-2": "394d50236dc5f2b896b3b84367d12448e2fc8618931f4a10c237edb68049e13b",
+    "W-2G": "411f3c7720ed6fd46dbfd1f671c9ea2f6f8d4aed7135da44a4091c7ce0f4f2b5",
+    "1098": "d47f75d2cabec06d091905ae87c225545359fc21f66eb5b46de426ac4f93321e",
+    "1098-E": "5d511ae3eb120e665b569d5fadba97f3d455def112beb77fcbf73b5c1a9d37f5",
+    "1098-T": "6010ebe1e9b9de40b0b10e650046ee220ee3f682669f08d1adfdbace6209dba8",
+    "1099-B": "d9997e1fce1eb8bc91e880c77d1a9f3120d9d00a95c2541fc19d4ed1cd1fce62",
+    "1099-DIV": "0f04fbffac1b822ffcd62ce582fe3731c1fbe48a94e035835343bc5fffa0b22b",
+    "1099-G": "10bf87824ecd5e1984ea1e2446ced80bba1234d926095ea102de6cb82ec67003",
+    "1099-INT": "dca6fc0f54ae7aaf616eb281cf0b0c93166d3e6f6540a27c81a7f4a3c241d8fb",
+    "1099-MISC": "91a4817c341c457e92ac0fa2518ba53a0b277b522f268695c26d3eef8a2f9397",
+    "1099-NEC": "9e32d00dcb2b00ebc5ed3fa5da2ae38f43b9d62b30e1239b1261b58d92e01eca",
+    "1099-R": "5c60120961cba1dca9a40b4bb2e9db7f7639f4d2e8557ecd0016476b2eff1e69",
+    "1099-SA": "753fbe8f945118538d15bda067a09146a507bc81e71bd3f1b3aadb343116298d",
+}
 
 # Keys are the baselines of overlay text in points, rounded to 0.1 pt.
 # Populated dollars retain their exact text. Checkboxes only appear if marked.
@@ -74,7 +95,7 @@ LAYOUTS = {
         "ssn": {"recipient_ssn": (174, 638.8)},
         "text": {"recipient_name": (53.6, 590.8), "calendar_year": (411.6, 689.3)},
         "date": {"3": (397.2, 638.8)},
-        "money": {"1": (310.8, 664.2), "2": (310.8, 634.2)},
+        "money": {"1": (310.8, 664.2), "2": (310.8, 634.2), "4": (310.8, 604.2)},
     },
     "1098-E": {
         "ssn": {"recipient_ssn": (174.8, 662.8)},
@@ -225,19 +246,24 @@ for i, y in enumerate((406.2, 394.2, 382.2, 370.2), 1):
 
 
 def _page_text(page):
+    printed = []
     cells = []
 
     def collect(value, matrix, text_matrix, font, _font_size):
         value = value.strip()
-        if value and font and font.get("/BaseFont") == "/Helvetica":
-            a, b, c, d, e, f = matrix
-            x, y = text_matrix[4:6]
-            cells.append(
-                ((round(a * x + c * y + e, 1), round(b * x + d * y + f, 1)), value)
-            )
+        if not value or not font:
+            return
+        a, b, c, d, e, f = matrix
+        x, y = text_matrix[4:6]
+        position = round(a * x + c * y + e, 1), round(b * x + d * y + f, 1)
+        base_font = font.get("/BaseFont")
+        if base_font == "/Helvetica":
+            cells.append((position, value))
+        else:
+            printed.append((base_font, position, value))
 
-    text = page.extract_text(visitor_text=collect)
-    return text, cells
+    page.extract_text(visitor_text=collect)
+    return printed, cells
 
 
 def _outside_boxes(form, position):
@@ -264,13 +290,12 @@ def _read_boxes(source, form, cells, layout, required):
     for position, value in cells:
         if position in positions:
             box, kind = positions[position]
-            if kind == "text" and not any(char.isalnum() for char in value):
-                # A blank state line prints only its "/" separator: a blank box.
+            if value == "/" and (form, box) in {("W-2G", "13"), ("1099-R", "15")}:
                 continue
             try:
                 facts.append(Fact(box, kind, value))
-            except ValueError as error:
-                raise ValueError(f"Cannot read {source} box {box}") from error
+            except ValueError:
+                raise ValueError(f"Cannot read {source} box {box}") from None
         elif form != "1040" and not _outside_boxes(form, position):
             raise ValueError(f"Unrecognized box position {position} in {source}")
     document = Document(source, form, tuple(facts))
@@ -282,16 +307,25 @@ def _read_boxes(source, form, cells, layout, required):
 def extract_document(source: str, content: bytes) -> Document:
     """Dispatch to the pinned template parser for one PDF."""
     form = form_for_source(source)
-    pdf = PdfReader(BytesIO(content))
-    if len(pdf.pages) != (2 if form == "1040" else 1):
+    try:
+        pdf = PdfReader(BytesIO(content))
+        pages = (
+            [_page_text(page) for page in pdf.pages]
+            if len(pdf.pages) == (2 if form == "1040" else 1)
+            else []
+        )
+    except (PyPdfError, ValueError):
+        raise ValueError(f"Cannot read PDF {source}") from None
+    if not pages:
         raise ValueError(f"Unexpected page count in {source}")
-    text, cells = _page_text(pdf.pages[0])
-    if not re.search(rf"\bForm\s*{form}\b", text):
-        raise ValueError(f"Expected Form {form} in {source}")
+
+    template = [printed for printed, _ in pages]
+    encoded = json.dumps(template, ensure_ascii=False, separators=(",", ":")).encode()
+    if sha256(encoded).hexdigest() != TEMPLATE_HASHES[form]:
+        raise ValueError(f"Unrecognized Form {form} template in {source}")
+    cells = pages[0][1]
 
     if form == "1040":
-        if not re.search(r"\bForm\s*1040\s*2024(?!\d)", text):
-            raise ValueError(f"Expected a 2024 Form 1040 in {source}")
         return _read_boxes(
             source,
             form,

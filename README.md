@@ -84,9 +84,11 @@ bash scripts/fetch-ty25.sh
 uv run python -m taxcalcbench_pe.ty25
 ```
 
-The runner checks the 10 federal and 10 California cases and writes `results/ty25.json`. Use `--fixtures PATH` for an existing TY25 checkout and `--out PATH` for a different report path. The California cases use the Form 540 answer key. The current-year documents and questionnaire supply tax inputs. The prior-year Form 1040 supplies identity only.
+The runner checks the 10 federal and 10 California cases and writes `results/ty25.json`. Use `--fixtures PATH` for an existing TY25 checkout and `--out PATH` for a different report path. By default the runner prints the report path and the number of cases and rows. Use `--summary` to display the status counts locally. The California cases use the Form 540 answer key. The current-year documents and questionnaire supply tax inputs. The prior-year Form 1040 supplies identity. When the corresponding current address field is absent, it also supplies the ZIP for both jurisdictions and the state for federal cases.
 
 The TY25 report uses `exact` and `different` for comparable model amounts, `absent_reference` for an omitted XML amount, and `unsupported` for targets outside this pass. `input_echo` reports withholding or estimated payments from the source inputs and is excluded from model match counts. `missing_input` identifies missing facts or form calculations, `unsupported_treatment` identifies a rule outside model coverage, and `ambiguous_source` identifies conflicting source facts. The tax-table flag marks the taxable-income range where table lookup may differ from model rate schedules. See the [TY25 facts schema](taxcalcbench_pe/ty25/FACTS.md).
+
+The `compare-ty25` CI job runs the TY25 tests and compares the head and archived baseline cell by cell. Reference and rounded model amounts must stay identical. Status changes must match the explicit allowance exactly: an unlisted change fails, and so does a listed change that does not happen. The `compare-ty25` job reports pass or fail and aggregate grid failure counts, and keeps both reports in runner-local storage. The `compare` CI job performs the TY24 grid check and report upload described under Development.
 
 ## Development
 

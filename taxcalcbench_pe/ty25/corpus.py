@@ -44,7 +44,7 @@ def verified_cases(directory: Path) -> list[Fixture]:
     expected = json.loads(MANIFEST.read_text())
     actual = {path.name for path in directory.iterdir() if path.is_dir()}
     if actual != expected.keys():
-        raise ValueError(f"Case roster differs: {sorted(actual ^ expected.keys())}")
+        raise ValueError("Case roster differs from the TY25 manifest")
     cases = []
     for name, files in sorted(expected.items()):
         case = directory / name
@@ -54,8 +54,6 @@ def verified_cases(directory: Path) -> list[Fixture]:
             if path.is_file()
         }
         if actual_files != files.keys():
-            raise ValueError(
-                f"File roster differs for {name}: {sorted(actual_files ^ files.keys())}"
-            )
+            raise ValueError(f"File roster differs for {name}")
         cases.append(Fixture(case, files))
     return cases

@@ -5,7 +5,7 @@ from dataclasses import replace
 from xml.etree import ElementTree
 
 from ..lines import LINES as TY24_LINES
-from ..lines import PAYMENTS_LIMIT, Line
+from ..lines import PAYMENTS_LIMIT, Line, model_amount
 
 FEDERAL_RENUMBERING = {"11": "11a", "12": "12e", "27": "27a"}
 INPUT_ECHO_LINES = {"us": frozenset({"25d", "26"}), "ca": frozenset({"71"})}
@@ -93,6 +93,19 @@ def extra_variables(jurisdiction: str) -> list[str]:
     )
 
 
+def project_amount(line: Line, result, disability_pension_wages: float) -> float:
+    amount = model_amount(line, result)
+    if line.number == "1a" and disability_pension_wages:
+        # The model includes taxable pre-retirement disability pensions in
+        # employment income. Form 1040 reports them on line 1h.
+        if amount < disability_pension_wages:
+            raise ValueError(
+                "Model employment income is below pension wages for line 1a"
+            )
+        amount -= disability_pension_wages
+    return amount
+
+
 def xml_paths(jurisdiction: str) -> dict[str, str]:
     return {
         line.number: f"/{FORM_PATH[jurisdiction]}/{line.xml_tag}"
@@ -115,7 +128,10 @@ def read_expected(
     xml_bytes: bytes, jurisdiction: str, *, source: str = "output.xml"
 ) -> dict[str, int]:
     """Require one main form and an explicit year. Preserve absent amounts."""
-    root = ElementTree.fromstring(xml_bytes)
+    try:
+        root = ElementTree.fromstring(xml_bytes)
+    except (ElementTree.ParseError, LookupError):
+        raise ValueError(f"Invalid XML in {source}") from None
     root_tag, form_path = FORM_PATH[jurisdiction].split("/", 1)
     year = _unique(root, YEAR_PATH[jurisdiction], source)
     form = _unique(root, form_path, source)
@@ -136,7 +152,10 @@ def read_expected(
         amount = (element.text or "").strip()
         if len(element) or re.fullmatch(r"[+-]?[0-9]+", amount) is None:
             raise ValueError(f"Invalid {line.xml_tag} in {source}")
-        expected[line.number] = int(amount)
+        try:
+            expected[line.number] = int(amount)
+        except ValueError:
+            raise ValueError(f"Invalid {line.xml_tag} in {source}") from None
     return expected
 
 

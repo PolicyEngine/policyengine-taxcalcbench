@@ -33,8 +33,8 @@ def form_for_source(source: str) -> str:
         raise ValueError("Expected a PDF filename")
     try:
         return FORM_BY_PREFIX[PurePosixPath(source).stem.split("_", 1)[0]]
-    except KeyError as error:
-        raise ValueError(f"Unknown source form in {source}") from error
+    except KeyError:
+        raise ValueError(f"Unknown source form in {source}") from None
 
 
 @dataclass(frozen=True)
@@ -60,7 +60,10 @@ class Fact:
                 if self.value != "X":
                     raise ValueError(f"Invalid mark in box {self.box}")
             case "date":
-                datetime.strptime(self.value, "%m/%d/%Y")
+                try:
+                    datetime.strptime(self.value, "%m/%d/%Y")
+                except ValueError:
+                    raise ValueError(f"Invalid date in box {self.box}") from None
             case "ssn":
                 if not SSN.fullmatch(self.value):
                     raise ValueError(f"Invalid SSN in box {self.box}")
