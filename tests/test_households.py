@@ -1,11 +1,14 @@
 """Source-only fixtures exercise household identity and eligibility boundaries."""
 
+import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
 from taxcalcbench_pe.households import (
     CLAIM,
     RESIDENCY,
+    RESIDENCY_EITC,
+    SUPPORT,
     UNCLAIMED,
     affected_by_limitation,
     build_household,
@@ -98,10 +101,40 @@ def test_hoh_qualifying_person_is_not_an_imputed_dependent():
     assert not affected_by_limitation("1a", UNCLAIMED)
 
 
-def test_uncertain_residency_keeps_listed_person_and_marks_affected_lines():
-    raw = questionnaire("married_jointly", [2003])
+@pytest.mark.parametrize(
+    ("age", "student", "disabled", "limits_eitc"),
+    [
+        (18, False, False, True),
+        (19, False, False, False),
+        (23, True, False, True),
+        (24, True, False, False),
+        (30, False, True, True),
+    ],
+)
+def test_uncertain_residency_limits_eitc_only_when_child_passes_age_test(
+    age, student, disabled, limits_eitc
+):
+    raw = questionnaire("married_jointly", [2024 - age, 2014])
     dep = raw["input"]["return_data"]["irs1040"]["dependent_detail"][0]
-    dep["dependent_us_citizen_national_or_resident_alien"]["value"] = False
+    dep.update(
+        fields(
+            dependent_us_citizen_national_or_resident_alien=False,
+            dependent_student_for_5_plus_months=student,
+            dependent_disabled=disabled,
+        )
+    )
     assert build_household(raw)["people"][2]["is_tax_unit_dependent"]
-    assert limitations(raw) == [RESIDENCY]
-    assert affected_by_limitation("19", RESIDENCY)
+    reason = RESIDENCY_EITC if limits_eitc else RESIDENCY
+    assert limitations(raw) == [reason]
+    assert affected_by_limitation("27", reason) == limits_eitc
+    assert all(affected_by_limitation(line, reason) for line in ("19", "28"))
+
+
+def test_uncertain_support_does_not_limit_eitc():
+    raw = questionnaire("single", [2014])
+    dep = raw["input"]["return_data"]["irs1040"]["dependent_detail"][0]
+    dep["dependent_supported_by_tp"]["value"] = False
+
+    assert limitations(raw) == [SUPPORT]
+    assert not affected_by_limitation("27", SUPPORT)
+    assert all(affected_by_limitation(line, SUPPORT) for line in ("19", "28"))

@@ -14,19 +14,19 @@ The second figure pools matching case-line cells over all scored cells. A return
 | Figure | Before these fixes | After these fixes |
 | --- | ---: | ---: |
 | Returns with every scored line matching | 31 of 51 | 31 of 51 |
-| Matching scored case-line cells | 229 of 258 | 229 of 258 |
+| Matching scored case-line cells | 229 of 258 | 231 of 261 |
 
 | Unscored targets per return | Returns before | Returns after |
 | ---: | ---: | ---: |
 | 10 | 3 | 3 |
 | 11 | 1 | 1 |
-| 12 | 16 | 16 |
-| 13 | 8 | 8 |
+| 12 | 16 | 17 |
+| 13 | 8 | 7 |
 | 14 | 4 | 4 |
 | 15 | 7 | 7 |
-| 16 | 1 | 1 |
+| 16 | 1 | 2 |
 | 17 | 3 | 3 |
-| 18 | 6 | 6 |
+| 18 | 6 | 5 |
 | 19 | 2 | 2 |
 
 <!-- CI MATCH RESULTS END -->
@@ -92,11 +92,13 @@ The `compare-ty25` CI job runs the TY25 tests and compares the head and archived
 
 ## Development
 
-- Earlier scoring changes cover student-loan interest, QBI, educator expenses on returns without reported Social Security benefits, and the nondependent EIC child.
-- Form 1095-A limits only lines reachable through Form 8962 reconciliation. It leaves EIC and refundable AOTC comparable unless a related self-employed health-insurance deduction can change AGI.
+- Earlier scoring changes cover student-loan interest, QBI and educator expenses on returns without reported Social Security benefits.
+- Dependent-support uncertainty leaves EIC comparable. Unresolved residency can limit EIC when the affected dependent is under 19, is a full-time student under 24, or is permanently and totally disabled. EIC stays unsupported in the case where the questionnaire and model include a child as a dependent and the reference return lists no dependents.
+- A nondividend distribution with unknown basis limits adjustments when the return has income-tested student loan interest. It limits the deduction line when the filer says they will itemize or mapped medical expenses or state and local taxes can produce an AGI-sensitive itemized deduction.
+- Form 1095-A limits the tax lines unless the annual figures rule out repaying the advance credit. When the figures apply to the whole year (full-year coverage, no shared-policy allocation, no marriage during the year), only a reported annual advance credit of exactly zero rules it out. Any other amount keeps the limitation, even when the allowed credit would exceed the advance ([follow-up issue](https://github.com/PolicyEngine/policyengine-taxcalcbench/issues/3)). A possible net credit reaches Schedule 3 payments and downstream totals. Premiums can affect itemized deductions when the filer says they will itemize. Self-employed premiums can limit EIC and refundable AOTC through AGI. That happens when Form 7206 allows a deduction (the Schedule C carrying them has positive or uncertain net profit) or the model does (the owner's pooled Schedule C income is positive or uncertain).
 - Positive W-2 box 10 benefits flag the lines that Form 2441 reconciliation can affect, starting with total income if benefits reach Form 1040 line 1e.
 
-CI reruns all cases on the same verified fixtures and uploads the case-level JSON report when it exists, including after a failed check. It compares the complete grid with the prior head for status, reference amount, and rounded model amount. The [previously matching cells](taxcalcbench_pe/matched_lines.json) anchor the baseline. CI reports aggregate failure counts.
+CI reruns all cases on the same verified fixtures and uploads the case-level JSON report when it exists, including after a failed check. The guard requires the three listed status transitions from the archived baseline at `3b8d3ab`. It requires every other status and every reference and rounded model amount to stay the same. The [previously matching cells](taxcalcbench_pe/matched_lines.json) anchor the baseline. CI reports aggregate failure counts.
 
 ```sh
 uv run ruff check .

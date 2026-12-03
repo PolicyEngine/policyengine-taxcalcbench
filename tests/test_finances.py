@@ -186,6 +186,82 @@ def test_disputed_student_loan_interest_keeps_total_income_comparable():
     )
 
 
+@pytest.mark.parametrize(
+    ("forms", "limited"),
+    [
+        pytest.param({}, set(), id="neither"),
+        pytest.param(
+            {
+                "irs1040_schedule1": {
+                    "paid_student_loan_interest": True,
+                    "student_interest": 200,
+                }
+            },
+            {"10"},
+            id="student-loan-interest",
+        ),
+        pytest.param({"will_itemize": True}, {"12"}, id="stated-itemization"),
+        pytest.param(
+            {
+                "ssa_1099": {
+                    "ssa_1099_grp": [
+                        {
+                            "ssa_who_applies_to": "taxpayer",
+                            "ssa_medicare_premiums": 2000,
+                        }
+                    ]
+                }
+            },
+            {"12"},
+            id="medicare-premiums",
+        ),
+        pytest.param(
+            {
+                "w2": [
+                    {
+                        "who_applies_to": "taxpayer",
+                        "w2_state_local_tax_grp": [{"state_income_tax": 300}],
+                    }
+                ]
+            },
+            {"12"},
+            id="state-withholding",
+        ),
+        pytest.param(
+            {
+                "irs1040_schedule1": {
+                    "paid_student_loan_interest": True,
+                    "student_interest": 200,
+                },
+                "will_itemize": True,
+            },
+            {"10", "12"},
+            id="both",
+        ),
+    ],
+)
+def test_nondividend_distribution_limits_only_reachable_adjustments_and_deductions(
+    forms, limited
+):
+    raw = questionnaire(
+        irs1040_scheduleb={
+            "irs1099_div": [
+                {
+                    "dividend_1099div_who_applies_to": "taxpayer",
+                    "dividend_1099div_nondividend_distributions": 100,
+                }
+            ]
+        },
+        **forms,
+    )
+    reasons = add_finances(raw, filers())
+    assert {
+        line
+        for line in ("9", "10", "11", "12")
+        if any(affected_by_limitation(line, reason) for reason in reasons)
+    } == {"9", "11"} | limited
+
+
 def test_qbi_limitation_keeps_independent_refundable_credits_comparable():
     raw = questionnaire(irs8995a_schedulec={"prior_yr_qbi_loss_carryforward": 200})
     [reason] = add_finances(raw, filers())
@@ -236,7 +312,13 @@ def test_marketplace_reconciliation_keeps_refundable_credits_scored_until_agi_ca
     self_employed = questionnaire(
         irs8962=market,
         w2=wages,
-        irs1040_schedulec=[{"who_applies_to": "taxpayer", "se_health_insurance": 3000}],
+        irs1040_schedulec=[
+            {
+                "who_applies_to": "taxpayer",
+                "gross_receipts_cash": 6000,
+                "se_health_insurance": 3000,
+            }
+        ],
     )
     reasons = add_finances(self_employed, filers())
     for number in ("10", "11", "27", "29"):
@@ -249,6 +331,94 @@ def test_marketplace_reconciliation_keeps_refundable_credits_scored_until_agi_ca
         affected_by_limitation("9", reason)
         for reason in add_finances(self_employed, filers())
     )
+
+
+def test_marketplace_self_employed_premiums_limit_adjustments_agi_and_taxable_income():
+    raw = questionnaire(
+        irs8962={"received_1095a": True},
+        irs1040_schedulec=[
+            {
+                "who_applies_to": "taxpayer",
+                "gross_receipts_cash": 25000,
+                "se_health_insurance": 3000,
+            }
+        ],
+    )
+    reason = "marketplace: self-employed premiums"
+    assert reason in add_finances(raw, filers())
+    assert all(
+        affected_by_limitation(line, reason) for line in ("10", "11", "15", "16")
+    )
+
+
+@pytest.mark.parametrize(
+    ("expenses", "other_business", "limited"),
+    [
+        pytest.param(0, None, False, id="zero-profit"),
+        pytest.param(1000, None, False, id="loss"),
+        # The model pools an owner's Schedule C income, so another business's
+        # profit or uncertainty lets it deduct premiums Form 7206 would deny.
+        pytest.param(
+            1000,
+            {"who_applies_to": "taxpayer", "gross_receipts_cash": 8000},
+            True,
+            id="same-owner-profit",
+        ),
+        pytest.param(
+            1000,
+            {"who_applies_to": "taxpayer", "meal_entertainment": 1000},
+            True,
+            id="same-owner-uncertainty",
+        ),
+        pytest.param(
+            1000,
+            {"who_applies_to": "spouse", "gross_receipts_cash": 8000},
+            False,
+            id="spouse-profit",
+        ),
+        pytest.param(
+            1000,
+            {"who_applies_to": "spouse", "meal_entertainment": 1000},
+            False,
+            id="spouse-uncertainty",
+        ),
+    ],
+)
+def test_marketplace_premiums_need_a_deduction_under_form_7206_or_the_model(
+    expenses, other_business, limited
+):
+    businesses = [
+        {
+            "who_applies_to": "taxpayer",
+            "supplies": expenses,
+            "se_health_insurance": 3000,
+        }
+    ]
+    if other_business:
+        businesses.append(other_business)
+    raw = questionnaire(
+        irs8962={"received_1095a": True},
+        w2=[{"who_applies_to": "taxpayer", "wages": 25000}],
+        irs1040_schedulec=businesses,
+    )
+    reasons = add_finances(raw, filers())
+    assert ("marketplace: self-employed premiums" in reasons) is limited
+
+
+def test_marketplace_premiums_can_affect_agi_when_business_profit_is_uncertain():
+    raw = questionnaire(
+        irs8962={"received_1095a": True},
+        irs1040_schedulec=[
+            {
+                "who_applies_to": "taxpayer",
+                "meal_entertainment": 1000,
+                "se_health_insurance": 3000,
+            }
+        ],
+    )
+    reasons = add_finances(raw, filers())
+    assert any(reason.startswith("business: ") for reason in reasons)
+    assert "marketplace: self-employed premiums" in reasons
 
 
 def test_marketplace_full_year_without_advance_credit_only_has_net_credit_route():
