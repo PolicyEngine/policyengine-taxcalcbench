@@ -415,6 +415,14 @@ class FinanceAdapter:
                 self.limit(
                     "income", "Form 1099-R does not determine the taxable distribution."
                 )
+            if "3" in codes and not ira and supplement.get("notRetirementAge") is None:
+                # Before minimum retirement age the benefit is earned income;
+                # after it, a pension. Without the answer either can apply.
+                self.limit(
+                    "earned_income_credit",
+                    "Form 1099-R code 3 lacks the minimum-retirement-age answer.",
+                    federal_line="28",
+                )
             if "3" in codes and not ira and supplement.get("notRetirementAge"):
                 # Form 1040 line 1h and earned income, outside W-2 and FICA wages.
                 _add(person, "employment_income", taxable)

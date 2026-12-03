@@ -97,8 +97,11 @@ def project_amount(line: Line, result, disability_pension_wages: float) -> float
     amount = model_amount(line, result)
     if line.number == "1a" and disability_pension_wages:
         # The model includes taxable pre-retirement disability pensions in
-        # employment income. Form 1040 reports them on line 1h.
-        if amount < disability_pension_wages:
+        # employment income. Form 1040 reports them on line 1h. The model holds
+        # wages as 32-bit floats, so allow their rounding before calling the
+        # pension missing.
+        shortfall = disability_pension_wages - amount
+        if shortfall > 1e-6 * max(abs(amount), disability_pension_wages):
             raise ValueError(
                 "Model employment income is below pension wages for line 1a"
             )

@@ -349,3 +349,27 @@ def test_code_3_disability_pension_routes_by_minimum_retirement_age(
         assert pension_wages == 0
         assert person["employment_income"] == 9000
         assert person["taxable_pension_income"] == 1000
+
+
+@pytest.mark.parametrize("supplement", [{}, {"notRetirementAge": None}])
+@pytest.mark.parametrize("jurisdiction", ["us", "ca"])
+def test_code_3_without_the_retirement_age_answer_limits_earned_income_lines(
+    supplement, jurisdiction
+):
+    facts = Sources(
+        SourceDocument("W-2", **{"1": "9000", "3": "9000", "5": "9000"}),
+        SourceDocument("1099-R", **{"1": "2000", "2a": "1000", "7": "3"}),
+    )
+    data = {
+        "return_data": {
+            "irs1040": {},
+            "f1099r": [{"supplemental_inputs": supplement}],
+        }
+    }
+
+    limits, _, _ = add_finances(data, facts, household(), jurisdiction)
+
+    lines = {"us": {"27a", "28", "32"}, "ca": {"75", "76"}}[jurisdiction]
+    assert lines <= limits.keys()
+    for line in lines:
+        assert any("minimum-retirement-age" in item.reason for item in limits[line])

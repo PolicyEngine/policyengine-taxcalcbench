@@ -2,6 +2,7 @@ import runpy
 from types import SimpleNamespace
 from xml.etree import ElementTree
 
+import numpy
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
@@ -83,6 +84,17 @@ def test_disability_pension_projection_requires_pension_in_model_wages():
     assert project_amount(line, result, 99) == 0
     with pytest.raises(ValueError, match="below pension wages for line 1a"):
         project_amount(line, result, 100)
+
+
+def test_disability_pension_projection_allows_32_bit_wage_rounding():
+    line = next(line for line in LINES["us"] if line.number == "1a")
+    wages = float(numpy.float32(100.03))
+    assert wages < 100.03
+    person = SimpleNamespace(irs_employment_income=wages, is_tax_unit_dependent=False)
+    result = SimpleNamespace(person=[person])
+    assert abs(project_amount(line, result, 100.03)) < 0.01
+    with pytest.raises(ValueError, match="below pension wages for line 1a"):
+        project_amount(line, result, 100.04)
 
 
 @given(st.integers(-100_000_000, 100_000_000))
