@@ -78,10 +78,13 @@ jobs:
       - name: Test and compare TY25
         shell: bash
         run: |
+          # Discard each step's output rather than keep it: the archived
+          # baseline runner prints per-case progress without the evaluation
+          # notice. Rerun a failing step locally for its diagnostics.
           check() {
             local label=$1 status=0
             shift
-            "$@" >"$RUNNER_TEMP/ty25-$label.log" 2>&1 || status=$?
+            "$@" >/dev/null 2>&1 || status=$?
             if (( status )); then
               printf 'TY25 %s failed (exit %d).\n' "$label" "$status"
               return "$status"

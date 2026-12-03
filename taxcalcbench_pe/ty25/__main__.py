@@ -158,7 +158,9 @@ def main() -> None:
     Path(tmp.name).replace(args.out)
     print(f"Wrote {args.out} ({len(cases)} cases, {len(rows)} rows)")
     if args.summary:
-        print(json.dumps(summary, indent=2))
+        # The summary counts statuses by case, so it carries the notice too.
+        summary_report = {"evaluation_only": report["evaluation_only"], **summary}
+        print(json.dumps(summary_report, indent=2))
 
 
 if __name__ == "__main__":

@@ -174,7 +174,9 @@ def test_cli_report_metadata_and_paths(tmp_path, monkeypatch, capsys, show_summa
     assert not stderr
     report = json.loads(output.read_text())
     if show_summary:
-        assert json.loads(remainder) == report["summary"]
+        printed = json.loads(remainder)
+        assert printed.pop("evaluation_only") == report["evaluation_only"]
+        assert printed == report["summary"]
     else:
         assert not remainder
     assert report["evaluation_only"]["notice"] == EVALUATION_NOTICE
@@ -225,3 +227,14 @@ def test_grid_requires_the_same_cells_and_rejects_duplicates():
     head["rows"].extend(baseline["rows"])
     with pytest.raises(ValueError, match="Duplicate comparison cell"):
         changed_cells(head, baseline, allowed=frozenset())
+
+
+def test_ci_keeps_no_ty25_step_output():
+    # The archived baseline runner prints per-case progress without the
+    # evaluation notice, so CI must not keep any step's output.
+    workflow = (
+        Path(__file__).parents[2] / ".github" / "workflows" / "compare.yml"
+    ).read_text()
+    job = workflow[workflow.index("compare-ty25:") :]
+    assert '"$@" >/dev/null 2>&1 || status=$?' in job
+    assert ".log" not in job
