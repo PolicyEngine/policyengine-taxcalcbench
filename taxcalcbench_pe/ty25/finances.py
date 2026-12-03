@@ -53,6 +53,7 @@ _EFFECTS = {
     "qbi": (("15", "16", "19", "24", "28", "32", *_US_PAYMENTS), ()),
     "additional_tax": (("24", "34", "35a", "37"), ()),
     "ca_additional_tax": ((), ("64", "97", "111", "115")),
+    "ca_credit": ((), ("64", "97", "111", "115")),
     "amt": (("19", "24", "28", "32", *_US_PAYMENTS), ("64", "97", "111", "115")),
     "federal_credit": (("19", "24", "28", "32", *_US_PAYMENTS), ()),
     "education": (("19", "24", "28", "29", "32", *_US_PAYMENTS), ()),
@@ -184,6 +185,19 @@ class FinanceAdapter:
         if owner == "spouse" and self.unit["filing_status"] == "JOINT":
             return [self.people[1]]
         raise ValueError("Financial source owner field does not identify a filer")
+
+    def _kiddie_tax_age(self) -> bool:
+        def under_limit(person: dict, *, allow_zero: bool = False) -> bool:
+            age = person.get("age")
+            if age is None or (not allow_zero and age == 0):
+                return False
+            return age < (24 if person.get("is_full_time_student") else 19)
+
+        if not under_limit(self.head):
+            return False
+        if len(self.people) > 1 and self.people[1].get("is_tax_unit_spouse"):
+            return under_limit(self.people[1], allow_zero=True)
+        return True
 
     def questionnaire_documents(self, form: str, rows: list) -> list:
         documents = self.documents[form]
@@ -408,26 +422,47 @@ class FinanceAdapter:
                 if override is None
                 else _decimal(str(override), "Form 1099-R taxableAmountOR")
             )
-            if override is None and (
+            taxable_unknown = override is None and (
                 doc.values.get("2b_unknown")
                 or ("2a" not in doc.values and not any(c in codes for c in "GHQ"))
-            ):
+            )
+            if taxable_unknown:
                 self.limit(
                     "income", "Form 1099-R does not determine the taxable distribution."
                 )
-            if "3" in codes and not ira and supplement.get("notRetirementAge") is None:
+            if (
+                (taxable or taxable_unknown)
+                and "3" in codes
+                and not ira
+                and supplement.get("notRetirementAge") is None
+            ):
                 # Before minimum retirement age the benefit is earned income;
-                # after it, a pension. Without the answer either can apply.
-                self.limit(
-                    "earned_income_credit",
-                    "Form 1099-R code 3 lacks the minimum-retirement-age answer.",
-                    federal_line="28",
-                )
+                # after it, a pension. Without the answer either can apply to
+                # earned-income credits and any earned-income-sensitive rule.
+                reason = "Form 1099-R code 3 lacks the minimum-retirement-age answer."
+                self.limit("earned_income_credit", reason, federal_line="28")
+                if self.jurisdiction == "us":
+                    if (
+                        self.unit.get("head_is_dependent_elsewhere")
+                        and self.data.get("deduction_override") != "force_itemized"
+                        and self.data.get("mfs_deduction") != "spouse_itemized"
+                    ):
+                        self.limit("deduction", reason)
+                    if self._kiddie_tax_age():
+                        self.limit("amt", reason)
+                if self.unit.get("tax_unit_childcare_expenses") or any(
+                    person.get("care_expenses") for person in self.people
+                ):
+                    self.limit(
+                        "ca_credit" if self.jurisdiction == "ca" else "federal_credit",
+                        reason,
+                    )
             if "3" in codes and not ira and supplement.get("notRetirementAge"):
-                # Form 1040 line 1h and earned income, outside W-2 and FICA wages.
-                _add(person, "employment_income", taxable)
-                self.disability_pension_wages += float(taxable)
-                person.setdefault("payroll_tax_gross_wages", 0)
+                if taxable:
+                    # Form 1040 line 1h and earned income, outside W-2 and FICA wages.
+                    _add(person, "employment_income", taxable)
+                    self.disability_pension_wages += float(taxable)
+                    person.setdefault("payroll_tax_gross_wages", 0)
             elif supplement.get("rothConvAmount"):
                 # The printed taxable amount is preliminary when Form 8606 is needed.
                 _add(person, "taxable_roth_conversions", taxable)

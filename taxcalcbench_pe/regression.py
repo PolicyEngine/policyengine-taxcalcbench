@@ -5,6 +5,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+from .corpus import EVALUATION_CANARIES, EVALUATION_NOTICE
 from .scoring import return_summary
 
 MATCHED_LINES = Path(__file__).with_name("matched_lines.json")
@@ -98,14 +99,30 @@ def match_count(rows: list[dict]) -> str:
     return f"{counts['exact']}/{counts['exact'] + counts['different']}"
 
 
+def load_matched_lines(path: Path = MATCHED_LINES) -> dict[str, list[str]]:
+    """Read the saved match roster and require the upstream evaluation markers."""
+    payload = json.loads(path.read_text())
+    if not isinstance(payload, dict) or payload.get("evaluation_only") != {
+        "notice": EVALUATION_NOTICE,
+        "canaries": list(EVALUATION_CANARIES),
+    }:
+        raise ValueError("Matched lines file lacks the upstream evaluation markers")
+    baseline = payload.get("matches")
+    if (
+        not isinstance(baseline, dict)
+        or not baseline
+        or any(not lines for lines in baseline.values())
+    ):
+        raise ValueError("Expected a nonempty baseline of case/line pairs")
+    return baseline
+
+
 def main() -> None:
     report = json.loads(Path(sys.argv[1]).read_text())
     baseline_report = json.loads(Path(sys.argv[2]).read_text())
     if report["corpus_commit"] != baseline_report["corpus_commit"]:
         raise SystemExit("Comparison and baseline use different corpus commits")
-    baseline = json.loads(MATCHED_LINES.read_text())
-    if not baseline or any(not lines for lines in baseline.values()):
-        raise ValueError("Expected a nonempty baseline of case/line pairs")
+    baseline = load_matched_lines(MATCHED_LINES)
     rows, baseline_rows = report["rows"], baseline_report["rows"]
     if failures := check_matches(baseline_rows, baseline):
         raise SystemExit(

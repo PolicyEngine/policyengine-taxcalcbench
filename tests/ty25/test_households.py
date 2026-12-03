@@ -114,3 +114,48 @@ def test_pinned_filing_units_and_counties(fixture_root):
         "SURVIVING_SPOUSE": 2,
         "SINGLE": 1,
     }
+
+
+@pytest.mark.parametrize(
+    ("header", "us_expected", "ca_expected"),
+    [
+        ({}, ("NY", "10001"), ("CA", "10001")),
+        ({"state": None, "zip_code": None}, ("NY", "10001"), ("CA", "10001")),
+        ({"state": "", "zip_code": ""}, ("NY", "10001"), ("CA", "10001")),
+        ({"state": "OR", "zip_code": "97201"}, ("OR", "97201"), ("CA", "97201")),
+    ],
+)
+def test_geography_uses_prior_return_for_absent_or_null_header_answers(
+    header, us_expected, ca_expected, monkeypatch
+):
+    facts = SimpleNamespace(
+        prior_return=SimpleNamespace(values={"state": "NY", "zip_code": "10001"})
+    )
+    data = {
+        "return_data": {
+            "irs1040": {
+                "filing_status": "single",
+                "tp_date_of_birth": "1985-01-02",
+                "tp_blind": False,
+            }
+        },
+        "return_header": header,
+    }
+    us_household, _ = build_household(data, facts, "us")
+    assert (
+        us_household["household"]["state_code"],
+        us_household["household"]["zip_code"],
+    ) == us_expected
+
+    monkeypatch.setattr(
+        "taxcalcbench_pe.ty25.households._california_counties",
+        lambda: {"Example": "06001"},
+    )
+    data["ca_tax_return"] = {
+        "ca_return_data": {"ca_form540": {"county_in_ca": "Example"}}
+    }
+    ca_household, _ = build_household(data, facts, "ca")
+    assert (
+        ca_household["household"]["state_code"],
+        ca_household["household"]["zip_code"],
+    ) == ca_expected

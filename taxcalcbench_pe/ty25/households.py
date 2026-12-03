@@ -305,8 +305,8 @@ def build_household(
     location = {
         "state_code": "CA"
         if jurisdiction == "ca"
-        else header.get("state", identity["state"]),
-        "zip_code": header.get("zip_code", identity["zip_code"]),
+        else (header.get("state") or identity["state"]),
+        "zip_code": header.get("zip_code") or identity["zip_code"],
     }
     ca_data = data.get("ca_tax_return", {}).get("ca_return_data", {})
     if jurisdiction == "ca":

@@ -555,9 +555,9 @@
   "input.return_header.sp_received_ippin": {"status": "ignored", "reason": "E-file registration, prior-year authentication and signatures do not enter a tax amount."},
   "input.return_header.sp_signature_date": {"status": "ignored", "reason": "E-file registration, prior-year authentication and signatures do not enter a tax amount."},
   "input.return_header.sp_signature_pin": {"status": "ignored", "reason": "E-file registration, prior-year authentication and signatures do not enter a tax amount."},
-  "input.return_header.state": {"status": "used", "reason": "Set the federal state_code from the primary address. The prior-year Form 1040 supplies it when this answer is absent."},
+  "input.return_header.state": {"status": "used", "reason": "Set the federal state_code from the primary address. The prior-year Form 1040 supplies it when this answer is absent or blank."},
   "input.return_header.tp_received_ippin": {"status": "ignored", "reason": "E-file registration, prior-year authentication and signatures do not enter a tax amount."},
   "input.return_header.tp_signature_date": {"status": "ignored", "reason": "E-file registration, prior-year authentication and signatures do not enter a tax amount."},
   "input.return_header.tp_signature_pin": {"status": "ignored", "reason": "E-file registration, prior-year authentication and signatures do not enter a tax amount."},
-  "input.return_header.zip_code": {"status": "used", "reason": "Set zip_code from the primary address. The prior-year Form 1040 supplies it when this answer is absent."}
+  "input.return_header.zip_code": {"status": "used", "reason": "Set zip_code from the primary address. The prior-year Form 1040 supplies it when this answer is absent or blank."}
 }

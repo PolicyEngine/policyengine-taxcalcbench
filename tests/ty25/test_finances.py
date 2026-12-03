@@ -373,3 +373,68 @@ def test_code_3_without_the_retirement_age_answer_limits_earned_income_lines(
     assert lines <= limits.keys()
     for line in lines:
         assert any("minimum-retirement-age" in item.reason for item in limits[line])
+
+
+def test_code_3_without_retirement_age_limits_dependent_and_childcare_lines():
+    facts = Sources(SourceDocument("1099-R", **{"1": "10000", "2a": "10000", "7": "3"}))
+    data = {"return_data": {"irs1040": {}, "f1099r": [{"supplemental_inputs": {}}]}}
+
+    dependent_household = household()
+    dependent_household["tax_unit"]["head_is_dependent_elsewhere"] = True
+    dependent_limits, _, _ = add_finances(data, facts, dependent_household, "us")
+    assert {
+        "12e",
+        "15",
+        "16",
+        "19",
+        "24",
+        "27a",
+        "28",
+        "32",
+    } <= dependent_limits.keys()
+
+    us_care_household = household()
+    us_care_household["tax_unit"]["tax_unit_childcare_expenses"] = 3000
+    us_care_limits, _, _ = add_finances(data, facts, us_care_household, "us")
+    assert {"19", "24", "27a", "28", "32"} <= us_care_limits.keys()
+    assert not us_care_limits.keys() & {"12e", "15", "16"}
+
+    ca_care_household = household()
+    ca_care_household["tax_unit"]["tax_unit_childcare_expenses"] = 3000
+    ca_care_limits, _, _ = add_finances(data, facts, ca_care_household, "ca")
+    assert {"64", "75", "76"} <= ca_care_limits.keys()
+    assert not ca_care_limits.keys() & {"18", "19", "31", "32"}
+
+    kiddie_household = household()
+    kiddie_household["people"][0]["age"] = 17
+    kiddie_limits, _, _ = add_finances(data, facts, kiddie_household, "us")
+    assert {"19", "24", "27a", "28", "32"} <= kiddie_limits.keys()
+    assert not kiddie_limits.keys() & {"12e", "15", "16"}
+
+
+@pytest.mark.parametrize("jurisdiction", ["us", "ca"])
+def test_known_zero_taxable_code_3_needs_no_retirement_age_limit(jurisdiction):
+    facts = Sources(
+        SourceDocument("W-2", **{"1": "9000", "3": "9000", "5": "9000"}),
+        SourceDocument("1099-R", **{"1": "2000", "2a": "0", "7": "3"}),
+    )
+    outputs = []
+    for supplement in (
+        {"notRetirementAge": True},
+        {"notRetirementAge": False},
+        {},
+    ):
+        data = {
+            "return_data": {
+                "irs1040": {},
+                "f1099r": [{"supplemental_inputs": supplement}],
+            }
+        }
+        model_household = household()
+        limits, _, pension_wages = add_finances(
+            data, facts, model_household, jurisdiction
+        )
+        assert limits == {}
+        assert pension_wages == 0
+        outputs.append(model_household)
+    assert outputs[0] == outputs[1] == outputs[2]

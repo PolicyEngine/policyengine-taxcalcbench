@@ -222,3 +222,15 @@ def test_compare_reports_each_changed_missing_and_extra_value():
         {"source": source, "box": "4", "difference": "missing box"},
         {"source": "w2_1.pdf", "difference": "missing document"},
     ]
+
+
+def test_malformed_pdf_suppresses_pypdf_logs_and_drops_chain(capsys, caplog):
+    payload = b"SENSITIVE_BYTES\x00\xffnot-a-pdf"
+    with pytest.raises(ValueError, match=r"^Cannot read PDF w2_1\.pdf$") as failure:
+        extract_document("w2_1.pdf", payload)
+    assert failure.value.__cause__ is None
+    assert failure.value.__suppress_context__
+    captured = capsys.readouterr()
+    assert not captured.out
+    assert not captured.err
+    assert not any(record.name.startswith("pypdf") for record in caplog.records)

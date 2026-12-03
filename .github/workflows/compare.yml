@@ -28,8 +28,18 @@ jobs:
       - run: bash scripts/fetch-ty24.sh
       # The compare-ty25 job runs tests/ty25 with its output captured.
       - run: uv run python -m pytest -q --ignore=tests/ty25
-      - run: uv run python -m taxcalcbench_pe
+      - name: Run TY24 comparison
+        shell: bash
+        run: |
+          status=0
+          uv run python -m taxcalcbench_pe >/dev/null 2>&1 || status=$?
+          if (( status )); then
+            printf 'TY24 head failed (exit %d).\n' "$status"
+            exit "$status"
+          fi
+          printf 'TY24 head passed.\n'
       - name: Reproduce the committed baseline
+        shell: bash
         run: |
           baseline=$(mktemp -d)
           trap 'rm -rf -- "$baseline"' EXIT
@@ -39,12 +49,18 @@ jobs:
             git fetch --no-tags https://github.com/PolicyEngine/policyengine-taxcalcbench.git refs/pull/1/head
           fi
           git archive "$baseline_revision" | tar -x -C "$baseline"
+          status=0
           (
             cd "$baseline"
             "$GITHUB_WORKSPACE/.venv/bin/python" -m taxcalcbench_pe \
               --fixtures "$GITHUB_WORKSPACE/.cache/tax-calc-bench/tax_calc_bench/ty24/test_data" \
               --out "$RUNNER_TEMP/ty24-baseline.json"
-          )
+          ) >/dev/null 2>&1 || status=$?
+          if (( status )); then
+            printf 'TY24 baseline failed (exit %d).\n' "$status"
+            exit "$status"
+          fi
+          printf 'TY24 baseline passed.\n'
       - name: Check the full comparison grid
         id: regression
         run: |

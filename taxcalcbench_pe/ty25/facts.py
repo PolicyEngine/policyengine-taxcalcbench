@@ -6,7 +6,9 @@ text in an unrecognized region fails instead of drifting into a neighboring box.
 """
 
 import json
+import logging
 from collections.abc import Mapping
+from contextlib import contextmanager
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
@@ -304,16 +306,28 @@ def _read_boxes(source, form, cells, layout, required):
     return document
 
 
+@contextmanager
+def _silence_pypdf_logs():
+    logger = logging.getLogger("pypdf")
+    previous_level = logger.level
+    logger.setLevel(logging.CRITICAL + 1)
+    try:
+        yield
+    finally:
+        logger.setLevel(previous_level)
+
+
 def extract_document(source: str, content: bytes) -> Document:
     """Dispatch to the pinned template parser for one PDF."""
     form = form_for_source(source)
     try:
-        pdf = PdfReader(BytesIO(content))
-        pages = (
-            [_page_text(page) for page in pdf.pages]
-            if len(pdf.pages) == (2 if form == "1040" else 1)
-            else []
-        )
+        with _silence_pypdf_logs():
+            pdf = PdfReader(BytesIO(content))
+            pages = (
+                [_page_text(page) for page in pdf.pages]
+                if len(pdf.pages) == (2 if form == "1040" else 1)
+                else []
+            )
     except (PyPdfError, ValueError):
         raise ValueError(f"Cannot read PDF {source}") from None
     if not pages:

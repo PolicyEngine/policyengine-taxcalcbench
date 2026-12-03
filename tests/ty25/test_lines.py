@@ -97,6 +97,20 @@ def test_disability_pension_projection_allows_32_bit_wage_rounding():
         project_amount(line, result, 100.04)
 
 
+def test_disability_pension_projection_clamps_large_float32_rounding():
+    line = next(line for line in LINES["us"] if line.number == "1a")
+    pension = 2**24 + 1
+    wages = float(numpy.float32(pension))
+    assert wages == pension - 1
+    person = SimpleNamespace(irs_employment_income=wages, is_tax_unit_dependent=False)
+    result = SimpleNamespace(person=[person])
+    projected = project_amount(line, result, pension)
+    assert projected == 0
+    scored = score(0, projected)
+    assert scored["model_rounded"] == 0
+    assert scored["status"] == "exact"
+
+
 @given(st.integers(-100_000_000, 100_000_000))
 def test_rounding_half_away_from_zero(cents):
     rounded = (abs(cents) + 50) // 100
