@@ -58,7 +58,9 @@ def _cells(report):
         key = (row["case"], row["line"])
         if key in cells:
             raise ValueError("Duplicate comparison cell")
-        cells[key] = (row["status"], row["reference"], row["model_rounded"])
+        # An input echo keeps its amount in input_rounded, not model_rounded.
+        amounts = (row["reference"], row["model_rounded"], row.get("input_rounded"))
+        cells[key] = (row["status"], amounts)
     if not cells:
         raise ValueError("Empty comparison grid")
     return cells
@@ -72,12 +74,10 @@ def changed_cells(head, baseline, *, allowed=ALLOWED_STATUS_CHANGES):
         moves.keys() - before.keys() - after.keys()
     )
     for key in before.keys() & after.keys():
-        old_status, old_reference, old_rounded = before[key]
-        new_status, new_reference, new_rounded = after[key]
-        if (
-            old_reference != new_reference
-            or old_rounded != new_rounded
-            or (old_status, new_status) != moves.get(key, (old_status, old_status))
+        old_status, old_amounts = before[key]
+        new_status, new_amounts = after[key]
+        if old_amounts != new_amounts or (old_status, new_status) != moves.get(
+            key, (old_status, old_status)
         ):
             failures.add(key)
     return failures

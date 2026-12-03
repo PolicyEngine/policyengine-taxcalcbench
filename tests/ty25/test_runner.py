@@ -198,6 +198,12 @@ def report(**changes):
     return {"rows": [row | changes]}
 
 
+def echo(**changes):
+    return report(
+        line="25d", status="input_echo", model_rounded=None, reference=100, **changes
+    )
+
+
 @pytest.mark.parametrize(
     ("head", "baseline", "fails"),
     [
@@ -214,6 +220,15 @@ def report(**changes):
 )
 def test_grid_requires_each_change_to_match_the_allowance(head, baseline, fails):
     assert bool(changed_cells(head, baseline, allowed=ALLOWANCE)) is fails
+
+
+def test_grid_compares_input_echo_amounts():
+    # An input echo's amount lives in input_rounded, not model_rounded.
+    head, baseline = echo(input_rounded=99), echo(input_rounded=100)
+    assert changed_cells(head, baseline, allowed=frozenset()) == {
+        ("synthetic-case", "25d")
+    }
+    assert not changed_cells(baseline, baseline, allowed=frozenset())
 
 
 def test_grid_requires_the_same_cells_and_rejects_duplicates():
