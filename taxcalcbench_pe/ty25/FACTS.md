@@ -7,7 +7,9 @@ Create one UTF-8 JSON file per case and name it for the case, for example
 Use an object with a `documents` array. Each document has a `source` filename
 without directories, a `form`, and a `facts` array. Each fact has the identifier
 `box`, the classification `kind`, and the visible text `value`. The document
-containing a fact identifies its source. For example, this imaginary document
+containing a fact identifies its source. The parser checks each value against
+the box its text matrix places it in, not against where the page renders it
+([issue #4](https://github.com/PolicyEngine/policyengine-taxcalcbench/issues/4)). For example, this imaginary document
 shows how to preserve punctuation and an explicit zero.
 
 ```json
@@ -53,7 +55,7 @@ its printed identity boxes.
 | `1098` | `1`, `2`, `4` | `calendar_year`, `3` for date |
 | `1098-E` | `1` | Standard recipient fields |
 | `1098-T` | `1` | `8` for the half-time checkbox, `filer_tin` for the school’s employer identification number |
-| `1099-B` | `1d`, `1e` | `8949` for the applicable Form 8949 checkbox letter, `1a` for description, `1b` and `1c` for dates, `2_long` for the long-term checkbox |
+| `1099-B` | `1d`, `1e` | `8949` for the applicable Form 8949 checkbox letter, `1a` for description, `1b` and `1c` for dates, `2_long`, `2_short` and `2_ordinary` for the box 2 checkboxes |
 | `1099-DIV` | `1a`, `1b`, `2a` | `calendar_year` |
 | `1099-G` | `1`, `4` | `calendar_year` |
 | `1099-INT` | `1`–`6`, `8`–`12` | `7` for the country or territory field, `calendar_year` |

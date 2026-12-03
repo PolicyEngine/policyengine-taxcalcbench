@@ -31,6 +31,15 @@ class RecordingMapping(Mapping):
         return len(self.answers)
 
 
+# The adapter reads these answers, but no pinned questionnaire supplies them.
+READ_BEYOND_FIXTURES = {
+    "input.return_data.irs1040.applied_prior_year_refund",
+    "input.return_data.irs1040.prior_year_overpayment_applied",
+    "input.return_header.state",
+    "input.return_header.zip_code",
+}
+
+
 def test_ledger_covers_every_questionnaire_value_path(fixture_root):
     paths = set()
     cases = sorted(fixture_root.glob("*/input/remaining_data.json"))
@@ -39,7 +48,29 @@ def test_ledger_covers_every_questionnaire_value_path(fixture_root):
         content = case.read_bytes()
         paths.update(path for path, _ in value_paths(json.loads(content)))
         assert read_questionnaire(content)["return_data"]["irs1040"]["filing_status"]
-    assert paths == ledger().keys()
+    assert ledger().keys() - paths == READ_BEYOND_FIXTURES
+    assert paths <= ledger().keys()
+    assert all(ledger()[path]["status"] == "used" for path in READ_BEYOND_FIXTURES)
+
+
+def test_ledger_accepts_the_address_and_prior_year_payment_answers():
+    payload = {
+        "input": {
+            "return_header": {
+                "state": {"value": "NY"},
+                "zip_code": {"value": "10001"},
+            },
+            "return_data": {
+                "irs1040": {
+                    "prior_year_overpayment_applied": {"value": 100},
+                    "applied_prior_year_refund": {"value": 50},
+                }
+            },
+        }
+    }
+    data = read_questionnaire(json.dumps(payload).encode())
+    assert data["return_header"] == {"state": "NY", "zip_code": "10001"}
+    assert data["return_data"]["irs1040"]["applied_prior_year_refund"] == 50
 
 
 def test_adapter_reads_used_questionnaire_paths(fixture_root, monkeypatch):
