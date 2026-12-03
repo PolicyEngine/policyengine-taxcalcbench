@@ -352,16 +352,40 @@ def test_marketplace_self_employed_premiums_limit_adjustments_agi_and_taxable_in
 
 
 @pytest.mark.parametrize(
-    ("expenses", "other_business"),
+    ("expenses", "other_business", "limited"),
     [
-        pytest.param(0, None, id="zero-profit"),
-        pytest.param(1000, None, id="loss"),
-        pytest.param(1000, {"gross_receipts_cash": 8000}, id="unrelated-profit"),
-        pytest.param(1000, {"meal_entertainment": 1000}, id="unrelated-uncertainty"),
+        pytest.param(0, None, False, id="zero-profit"),
+        pytest.param(1000, None, False, id="loss"),
+        # The model pools an owner's Schedule C income, so another business's
+        # profit or uncertainty lets it deduct premiums Form 7206 would deny.
+        pytest.param(
+            1000,
+            {"who_applies_to": "taxpayer", "gross_receipts_cash": 8000},
+            True,
+            id="same-owner-profit",
+        ),
+        pytest.param(
+            1000,
+            {"who_applies_to": "taxpayer", "meal_entertainment": 1000},
+            True,
+            id="same-owner-uncertainty",
+        ),
+        pytest.param(
+            1000,
+            {"who_applies_to": "spouse", "gross_receipts_cash": 8000},
+            False,
+            id="spouse-profit",
+        ),
+        pytest.param(
+            1000,
+            {"who_applies_to": "spouse", "meal_entertainment": 1000},
+            False,
+            id="spouse-uncertainty",
+        ),
     ],
 )
-def test_marketplace_premiums_require_profit_or_uncertainty_from_same_business(
-    expenses, other_business
+def test_marketplace_premiums_need_a_deduction_under_form_7206_or_the_model(
+    expenses, other_business, limited
 ):
     businesses = [
         {
@@ -371,13 +395,14 @@ def test_marketplace_premiums_require_profit_or_uncertainty_from_same_business(
         }
     ]
     if other_business:
-        businesses.append({"who_applies_to": "taxpayer", **other_business})
+        businesses.append(other_business)
     raw = questionnaire(
         irs8962={"received_1095a": True},
         w2=[{"who_applies_to": "taxpayer", "wages": 25000}],
         irs1040_schedulec=businesses,
     )
-    assert "marketplace: self-employed premiums" not in add_finances(raw, filers())
+    reasons = add_finances(raw, filers())
+    assert ("marketplace: self-employed premiums" in reasons) is limited
 
 
 def test_marketplace_premiums_can_affect_agi_when_business_profit_is_uncertain():

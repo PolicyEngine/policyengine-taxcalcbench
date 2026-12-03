@@ -297,8 +297,14 @@ _MISC_BOXES = [
 
 def _businesses(data, people, reasons):
     may_deduct_premiums = False
+    # Form 7206 caps premiums at the profit of the business that carries them.
+    # The model caps them at the owner's pooled self-employment income instead.
+    owner_profit = defaultdict(float)
+    owner_uncertain = defaultdict(bool)
+    owner_premiums = defaultdict(float)
     for business in data.get("irs1040_schedulec", []):
-        p = _owner(people, business["who_applies_to"])
+        owner = business["who_applies_to"]
+        p = _owner(people, owner)
         revenue = business.get("gross_receipts_cash", 0) + business.get(
             "other_income", 0
         )
@@ -323,6 +329,9 @@ def _businesses(data, people, reasons):
         premiums = business.get("se_health_insurance", 0)
         if premiums and (profit > 0 or profit_uncertain):
             may_deduct_premiums = True
+        owner_profit[owner] += profit
+        owner_uncertain[owner] = owner_uncertain[owner] or bool(profit_uncertain)
+        owner_premiums[owner] += premiums
         sstb = business.get("specified_service", False)
         prefix = "sstb_" if sstb else ""
         _add(p, prefix + "self_employment_income", profit)
@@ -345,6 +354,11 @@ def _businesses(data, people, reasons):
             reasons.add("QBI: business-specific eligibility or taxpayer adjustment")
     if data.get("irs8995a_schedulec", {}).get("prior_yr_qbi_loss_carryforward"):
         reasons.add("QBI: prior-year loss carryforward")
+    # Either cap can leave a deduction, so either keeps the AGI route open.
+    may_deduct_premiums |= any(
+        premiums and (owner_profit[owner] > 0 or owner_uncertain[owner])
+        for owner, premiums in owner_premiums.items()
+    )
     return may_deduct_premiums
 
 
