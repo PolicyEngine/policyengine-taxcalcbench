@@ -3,8 +3,13 @@ import sys
 
 import pytest
 
-from taxcalcbench_pe import regression
-from taxcalcbench_pe.regression import check_grid, check_matches, match_count
+from taxcalcbench_pe import corpus, regression
+from taxcalcbench_pe.regression import (
+    check_grid,
+    check_matches,
+    load_matched_lines,
+    match_count,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -172,9 +177,54 @@ def test_cli_baseline_failure_reports_count_without_cell_identifiers(
     report = tmp_path / "report.json"
     report.write_text(json.dumps({"corpus_commit": "invented", "rows": []}))
     matches = tmp_path / "matches.json"
-    matches.write_text(json.dumps({"invented-case": ["9", "11"]}))
+    matches.write_text(
+        json.dumps(
+            {
+                "evaluation_only": {
+                    "notice": corpus.EVALUATION_NOTICE,
+                    "canaries": list(corpus.EVALUATION_CANARIES),
+                },
+                "matches": {"invented-case": ["9", "11"]},
+            }
+        )
+    )
     monkeypatch.setattr(regression, "MATCHED_LINES", matches)
     monkeypatch.setattr(sys, "argv", ["regression", str(report), str(report)])
     with pytest.raises(SystemExit) as exc:
         regression.main()
     assert str(exc.value) == "Committed baseline failed to reproduce 2 saved matches"
+
+
+def test_committed_matched_lines_carries_evaluation_markers():
+    payload = json.loads(regression.MATCHED_LINES.read_text())
+    assert payload["evaluation_only"] == {
+        "notice": corpus.EVALUATION_NOTICE,
+        "canaries": list(corpus.EVALUATION_CANARIES),
+    }
+    matches = load_matched_lines()
+    assert len(matches) == 49
+    assert sum(len(lines) for lines in matches.values()) == 226
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"a": ["1a"]},
+        {
+            "evaluation_only": {"notice": corpus.EVALUATION_NOTICE, "canaries": []},
+            "matches": {"a": ["1a"]},
+        },
+        {
+            "evaluation_only": {
+                "notice": corpus.EVALUATION_NOTICE,
+                "canaries": list(corpus.EVALUATION_CANARIES),
+            },
+            "matches": {},
+        },
+    ],
+)
+def test_load_matched_lines_requires_evaluation_markers_and_matches(tmp_path, payload):
+    path = tmp_path / "matched_lines.json"
+    path.write_text(json.dumps(payload))
+    with pytest.raises(ValueError):
+        load_matched_lines(path)
