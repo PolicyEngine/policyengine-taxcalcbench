@@ -2,7 +2,8 @@ from decimal import Decimal
 
 import pytest
 
-from taxcalcbench_pe.ty25.finances import add_finances
+from taxcalcbench_pe.ty25.finances import PENSION_WAGES_REASON, add_finances
+from taxcalcbench_pe.ty25.limitations import Limitation
 
 
 class SourceDocument:
@@ -337,7 +338,12 @@ def test_code_3_disability_pension_routes_by_minimum_retirement_age(
 
     limits, _, pension_wages = add_finances(data, facts, model_household, "us")
 
-    assert limits == {}
+    if before_retirement_age:
+        assert limits == {
+            "1a": [Limitation("unsupported_treatment", PENSION_WAGES_REASON)]
+        }
+    else:
+        assert limits == {}
     person = model_household["people"][0]
     assert person["payroll_tax_gross_wages"] == 9000
     assert person["taxable_earnings_for_social_security"] == 9000
@@ -349,6 +355,24 @@ def test_code_3_disability_pension_routes_by_minimum_retirement_age(
         assert pension_wages == 0
         assert person["employment_income"] == 9000
         assert person["taxable_pension_income"] == 1000
+
+
+def test_code_3_disability_pension_leaves_california_lines_scored():
+    facts = Sources(
+        SourceDocument("W-2", **{"1": "9000", "3": "9000", "5": "9000"}),
+        SourceDocument("1099-R", **{"1": "2000", "2a": "1000", "7": "3"}),
+    )
+    data = {
+        "return_data": {
+            "irs1040": {},
+            "f1099r": [{"supplemental_inputs": {"notRetirementAge": True}}],
+        }
+    }
+
+    limits, _, pension_wages = add_finances(data, facts, household(), "ca")
+
+    assert pension_wages == 1000
+    assert limits == {}
 
 
 @pytest.mark.parametrize("supplement", [{}, {"notRetirementAge": None}])

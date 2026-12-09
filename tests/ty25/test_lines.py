@@ -76,39 +76,25 @@ def test_xml_requires_single_form_correct_year_and_unique_integer_amounts(jurisd
         read_expected(ElementTree.tostring(xml), jurisdiction)
 
 
-def test_disability_pension_projection_requires_pension_in_model_wages():
+def test_disability_pension_projection_subtracts_the_pension_without_aborting():
     line = next(line for line in LINES["us"] if line.number == "1a")
     person = SimpleNamespace(irs_employment_income=99, is_tax_unit_dependent=False)
     result = SimpleNamespace(person=[person])
     assert project_amount(line, result, 9) == 90
     assert project_amount(line, result, 99) == 0
-    with pytest.raises(ValueError, match="below pension wages for line 1a"):
-        project_amount(line, result, 100)
+    assert project_amount(line, result, 100) == 0
 
 
-def test_disability_pension_projection_allows_32_bit_wage_rounding():
+@given(
+    wages=st.floats(0, 1e9, allow_nan=False),
+    pension=st.floats(0.01, 1e9, allow_nan=False),
+)
+def test_disability_pension_projection_never_aborts_or_goes_negative(wages, pension):
     line = next(line for line in LINES["us"] if line.number == "1a")
-    wages = float(numpy.float32(100.03))
-    assert wages < 100.03
-    person = SimpleNamespace(irs_employment_income=wages, is_tax_unit_dependent=False)
+    stored = float(numpy.float32(wages + pension))
+    person = SimpleNamespace(irs_employment_income=stored, is_tax_unit_dependent=False)
     result = SimpleNamespace(person=[person])
-    assert abs(project_amount(line, result, 100.03)) < 0.01
-    with pytest.raises(ValueError, match="below pension wages for line 1a"):
-        project_amount(line, result, 100.04)
-
-
-def test_disability_pension_projection_clamps_large_float32_rounding():
-    line = next(line for line in LINES["us"] if line.number == "1a")
-    pension = 2**24 + 1
-    wages = float(numpy.float32(pension))
-    assert wages == pension - 1
-    person = SimpleNamespace(irs_employment_income=wages, is_tax_unit_dependent=False)
-    result = SimpleNamespace(person=[person])
-    projected = project_amount(line, result, pension)
-    assert projected == 0
-    scored = score(0, projected)
-    assert scored["model_rounded"] == 0
-    assert scored["status"] == "exact"
+    assert project_amount(line, result, pension) >= 0
 
 
 @given(st.integers(-100_000_000, 100_000_000))

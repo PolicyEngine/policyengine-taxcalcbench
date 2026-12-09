@@ -14,6 +14,9 @@ ALLOWED_STATUS_CHANGES = frozenset(
         ("ty25-ca-002", "32", "different", "missing_input"),
         # Missing current-year filer blindness answers on Form 540.
         ("ty25-ca-004", "32", "different", "missing_input"),
+        # The model holds a pre-retirement disability pension inside wages,
+        # so line 1a is not compared on that return.
+        ("ty25-us-010", "1a", "exact", "unsupported_treatment"),
     }
 )
 

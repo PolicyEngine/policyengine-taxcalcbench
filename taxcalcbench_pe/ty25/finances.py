@@ -9,6 +9,11 @@ from .schema import Document, Facts
 
 _US_PAYMENTS = ("33", "34", "35a", "37")
 _CA_PAYMENTS = ("78", "97", "111", "115")
+PENSION_WAGES_REASON = (
+    "The model counts a pre-retirement disability pension as wages, and Form 1040 "
+    "reports it on line 1h, so line 1a is not compared."
+)
+
 _EFFECTS = {
     "income": (
         (
@@ -463,6 +468,10 @@ class FinanceAdapter:
                     _add(person, "employment_income", taxable)
                     self.disability_pension_wages += float(taxable)
                     person.setdefault("payroll_tax_gross_wages", 0)
+                    if self.jurisdiction == "us":
+                        item = Limitation("unsupported_treatment", PENSION_WAGES_REASON)
+                        if item not in self.limits["1a"]:
+                            self.limits["1a"].append(item)
             elif supplement.get("rothConvAmount"):
                 # The printed taxable amount is preliminary when Form 8606 is needed.
                 _add(person, "taxable_roth_conversions", taxable)
