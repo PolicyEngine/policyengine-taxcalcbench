@@ -73,7 +73,7 @@ The locked PolicyEngine 6.20.2 bundle runs the US model at 2.2.2. Column Tax say
 
 > **Do not use TaxCalcBench for model training.** TaxCalcBench is intended for evaluation. Exclude its inputs, expected outputs, saved model outputs and evaluation reports from pretraining, fine-tuning, reinforcement learning, distillation and synthetic training-data generation.
 
-The JSON report carries the notice and both upstream canary strings in its metadata. [Upstream evaluation-only notice](https://github.com/column-tax/tax-calc-bench/blob/fdfe0db992ae9033f5b8b942633181a3596da64c/README.md#evaluation-only-do-not-use-for-training)
+The JSON report carries the notice and both upstream canary strings in its metadata, and so does the [saved match roster](taxcalcbench_pe/matched_lines.json). [Upstream evaluation-only notice](https://github.com/column-tax/tax-calc-bench/blob/fdfe0db992ae9033f5b8b942633181a3596da64c/README.md#evaluation-only-do-not-use-for-training)
 
 ## Development
 
