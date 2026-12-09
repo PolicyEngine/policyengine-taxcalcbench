@@ -75,6 +75,23 @@ The locked PolicyEngine 6.20.2 bundle runs the US model at 2.2.2. Column Tax say
 
 The JSON report carries the notice and both upstream canary strings in its metadata, and so does the [saved match roster](taxcalcbench_pe/matched_lines.json). [Upstream evaluation-only notice](https://github.com/column-tax/tax-calc-bench/blob/fdfe0db992ae9033f5b8b942633181a3596da64c/README.md#evaluation-only-do-not-use-for-training)
 
+## Run the TY25 federal and California comparison
+
+Install the locked dependencies, then run the TY25 comparison.
+
+```sh
+bash scripts/fetch-ty25.sh
+uv run python -m taxcalcbench_pe.ty25
+```
+
+The runner checks the 10 federal and 10 California cases and writes `results/ty25.json`. Use `--fixtures PATH` for an existing TY25 checkout and `--out PATH` for a different report path. By default the runner prints the report path and the number of cases and rows. Use `--summary` to display the status counts locally. The California cases use the Form 540 answer key. The current-year documents and questionnaire supply tax inputs. The prior-year Form 1040 supplies identity. When the corresponding current address field is absent, it also supplies the ZIP for both jurisdictions and the state for federal cases.
+
+The TY25 report uses `exact` and `different` for comparable model amounts, `absent_reference` for an omitted XML amount, and `unsupported` for targets outside this pass. `input_echo` reports withholding or estimated payments from the source inputs and is excluded from model match counts. `missing_input` identifies missing facts or form calculations, `unsupported_treatment` identifies a rule outside model coverage, and `ambiguous_source` identifies conflicting source facts. The tax-table flag marks the taxable-income range where table lookup may differ from model rate schedules. See the [TY25 facts schema](taxcalcbench_pe/ty25/FACTS.md).
+
+Known gaps: the adapter scores some lines without the full computation behind them. It omits the Form 8880 reduction for recent distributions, the HSA last-month rule, and uncollected W-2 payroll tax in the additional child tax credit for three or more children, and for a separated filer it checks roster presence and separation rather than a qualifying child, leaving EITC scored when the only rostered member is an adult qualifying relative. Some limits also leave comparable lines unscored. [Issue #4](https://github.com/PolicyEngine/policyengine-taxcalcbench/issues/4) lists these with the PDF-position and guard items.
+
+The `compare-ty25` CI job runs the TY25 tests and compares the head and archived baseline cell by cell. Reference amounts, rounded model amounts and rounded input-echo amounts must stay identical. Status changes must match the explicit allowance exactly: an unlisted change fails, and so does a listed change that does not happen. The `compare-ty25` job reports pass or fail and aggregate grid failure counts, and keeps both reports in runner-local storage. The `compare` CI job performs the TY24 grid check and report upload described under Development, discarding step output from the TY24 runners.
+
 ## Development
 
 - Earlier scoring changes cover student-loan interest, QBI and educator expenses on returns without reported Social Security benefits.
@@ -83,7 +100,7 @@ The JSON report carries the notice and both upstream canary strings in its metad
 - Form 1095-A limits the tax lines unless the annual figures rule out repaying the advance credit. When the figures apply to the whole year (full-year coverage, no shared-policy allocation, no marriage during the year), only a reported annual advance credit of exactly zero rules it out. Any other amount keeps the limitation, even when the allowed credit would exceed the advance ([follow-up issue](https://github.com/PolicyEngine/policyengine-taxcalcbench/issues/3)). A possible net credit reaches Schedule 3 payments and downstream totals. Premiums can affect itemized deductions when the filer says they will itemize. Self-employed premiums can limit EIC and refundable AOTC through AGI. That happens when Form 7206 allows a deduction (the Schedule C carrying them has positive or uncertain net profit) or the model does (the owner's pooled Schedule C income is uncertain, or positive once its regular and SSTB totals are rounded to the 32-bit floats the model stores).
 - Positive W-2 box 10 benefits flag the lines that Form 2441 reconciliation can affect, starting with total income if benefits reach Form 1040 line 1e.
 
-CI reruns all cases on the same verified fixtures and uploads the case-level JSON report when it exists, including after a failed check. The guard requires the three listed status transitions from the archived baseline at `3b8d3ab`. It requires every other status and every reference and rounded model amount to stay the same. The [previously matching cells](taxcalcbench_pe/matched_lines.json) anchor the baseline. CI reports aggregate failure counts.
+The TY24 `compare` CI job reruns all cases on the same verified fixtures and uploads the case-level JSON report when it exists, including after a failed check. The guard requires the three listed status transitions from the archived baseline at `3b8d3ab`. It requires every other status and every reference and rounded model amount to stay the same. The [previously matching cells](taxcalcbench_pe/matched_lines.json) anchor the baseline. CI reports aggregate failure counts.
 
 ```sh
 uv run ruff check .

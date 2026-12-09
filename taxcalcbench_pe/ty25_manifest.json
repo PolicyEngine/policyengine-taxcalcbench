@@ -1,0 +1,194 @@
+{
+  "ty25-ca-001": {
+    "input/1040_2024.pdf": "5a56c39a108ea47c183766b7f9a64ede07bb56cca85ff2310d8b04d390df3655",
+    "input/1099g_1.pdf": "ab71d9882591f7be373f9590df64391347ce25272652c871ba258577fb779903",
+    "input/remaining_data.json": "e204787eda4c12247f07e45cc3bb7eb6615f91b80c3b99b2983af4df21721109",
+    "input/w2_1.pdf": "a54285616068d0d7c094e9f11d348f963ba3ebf56d4d5f5eea4e842dfd021879",
+    "output.xml": "b52c24c1fc5ebb1f7cf7612976c45678c6f42ad1461ffdc701042ef03ae073d4"
+  },
+  "ty25-ca-002": {
+    "input/1040_2024.pdf": "2411c937f00360192cf36e623398157ad65c2da90a1bd6b86b931fd23191080a",
+    "input/1098t_1.pdf": "39b2dec4d9f16a40e1c4392d606f7c18fe8def6c5618b540b9ade42cbe42ce61",
+    "input/1099int_1.pdf": "56e90b639b6f595a908456b9a03eec70a9986bf55669fa48be513d63798e8493",
+    "input/remaining_data.json": "8fb885d12e6606918126ac803d7efa988146acee64334ec9a3aef3786f5d8a14",
+    "input/w2_1.pdf": "9b68040102098a69641da7286d95ffbf57210b9d6661dba9c9119114b4f3f6b8",
+    "output.xml": "0dfdfbd486eba43f573e477c6d4320f2f9c31286c2974f28a8efed324aae9d32"
+  },
+  "ty25-ca-003": {
+    "input/1040_2024.pdf": "974e724235ecd066b5acfaf9830898e4f7444115d2835da7b36b62b092b023aa",
+    "input/remaining_data.json": "af19b0a09c1a3dc171da990a89d1545e1b7c8bd6535547796071b2316ab6fb60",
+    "input/w2_1.pdf": "cd4933793afa4bb4e1d9056c8aaddf2cf52b7bd5db4fc4f5dd25988591f887f0",
+    "input/w2_2.pdf": "d8358802185dd86ff338a83a73d395472940f4cc58f87df535153b15da90d9ba",
+    "output.xml": "ae12dec5bac5d31c426249d3bc74221554c04bb3cafbfa5f3835a9f38c1adfaf"
+  },
+  "ty25-ca-004": {
+    "input/1040_2024.pdf": "b619bd9183dc1315cc2fedd77f26efdd2a892652c2a604b95eb71741e20f30cd",
+    "input/1098e_1.pdf": "d6402f3b4b3841d569e1fda398f5491f36bbf6afc714236c5e8c4c2f06f89ddc",
+    "input/1099int_1.pdf": "d27ccc9c0711473b04bf04a613024ddf931204ff8a21029b87bd2d886fbdbb1f",
+    "input/remaining_data.json": "9990a4edeaa3b14aaa7524f0f91e5773d3e3d367c14923e0fe7cf7a0183a2d0c",
+    "input/w2_1.pdf": "8411e90f5f5417e1df6dcbf0ac317628aa88aa0a2089ce4f887d53007ad41a75",
+    "output.xml": "c34bd0ca7d9f74e9b467fd225d5f314c2498c684195e57e5e7634b13ecceb6f4"
+  },
+  "ty25-ca-005": {
+    "input/1040_2024.pdf": "e93d624311a82e557f0035cd1422b02ffb5e7755b6bf94b415a6710fd1375639",
+    "input/1098_1.pdf": "6529c9af35cc442ed0f7d412f430c950c8709721a8d3f3499544eff0aebe7b95",
+    "input/1099b_1.pdf": "d6187d537cde5651bf720d1ff9078038107578592b722c7e501cdd38059b35c4",
+    "input/1099div_1.pdf": "cec9c2b4f170a51512cee3e7a3bca8af1905498e67cd807b828a9ca6a784fca0",
+    "input/1099int_1.pdf": "0926bcd4c0a1e069368ea3ce8bfe576dc5128e4e6372f49ff2bdd47b216840a0",
+    "input/1099r_1.pdf": "2962176623bad82aa07fe4dbe8e0bd8ffe6876f7b4f65f209395aca13ac43bdc",
+    "input/remaining_data.json": "ab62f9c170c6f8d01dd9a43041d422807d4ef7904623637a2acf9b7307994d31",
+    "input/w2_1.pdf": "317395fd43b4accadeacc1b99f2fdce1a9cbdd32d0eedd96ae80217ee9223d6f",
+    "input/w2_2.pdf": "86fc842627956e1533b5537562d6f65af9275f384dc408a018c961b45e7ab1d0",
+    "output.xml": "a5b762a0b183ff01eb304b659f86e71fe5fbe8d89faf753af73f64333ff2dbfb"
+  },
+  "ty25-ca-006": {
+    "input/1040_2024.pdf": "c3386e8c73676565048b1e28aa6da9aaa6eefa3b4af19299dbc277b38c89765a",
+    "input/remaining_data.json": "6cc474e50e3c9d6dc025000b24f06ed329cd3ef61f02f355dee366b8cdb60cd9",
+    "input/w2_1.pdf": "3fbf3cf18a6d80e25a1c2bb242d0317c485b1f3cbeff2e5d75a256ff372d9862",
+    "input/w2_2.pdf": "7128689e4c5ff7c140a20ca5d1de639d874a1675288ad64e05bc4216e943edf7",
+    "output.xml": "dd15870657fd0edf4990c8223829636ad029d1325a10a24863e822cbb6057fd4"
+  },
+  "ty25-ca-007": {
+    "input/1040_2024.pdf": "845da66ebf592df8ba177389631e20a4fe14f72a9a6270564fafb6633511775b",
+    "input/1098_1.pdf": "94344bbd6dc0f2508df2404f490d069e3064d0afe4d85b0791c02e29377ad868",
+    "input/1098t_1.pdf": "43de187404c5b6ebf174de9e46f724cb5af6f8e78d7d61da25f2ab1f9137d22d",
+    "input/1099div_1.pdf": "d1dc3127cbd6f732821966b9f1b86208e79194d0b3fefafdbcf2ed7ac26f15e6",
+    "input/1099misc_1_schedule-c-2-accounting.pdf": "f430e290a3393986e74f11c235bfb870ba4cde588d3f933dc010c80889fe9e28",
+    "input/1099misc_2_schedule-c-2-accounting.pdf": "830484a5142bd86cd9cdd7767ee508d575c2da5b23ea176deeddcf64ee916ed8",
+    "input/1099misc_3_schedule-c-3-spoetzel-brew-distribution.pdf": "b5f32da493808030ec7e64ffee68c3a575a2069117ce31ad45a7c782745e7176",
+    "input/1099r_1.pdf": "2748b90e08bae0dc95112f6a423331c2c6a20ee72098fd14edbecb037ce31d38",
+    "input/1099r_2.pdf": "5328681eb92a8cf55aac0ad3b492f69b82d61b7ad84e1f845bb581ae0fcbaa90",
+    "input/1099r_3.pdf": "506cd6ed4883dd3800c2f040d7342def83d4555b9490a37ab263dcd52eda9d77",
+    "input/1099r_4.pdf": "d603bce63cb9e24692acfbd0101d87532d24468283a316753d0c439783605baf",
+    "input/1099r_5.pdf": "4d909e5dbd4fa620156960f722c19d49918742cea085299f8479b7cecfe569c4",
+    "input/remaining_data.json": "e3d6809b2b11aa6148a14948f4db79cadd781bbdd5381323eae7fbba67ba4010",
+    "input/w2_1.pdf": "ab9b8b7d6a4bd21bd4519a4a5a710f0038f05fb1424d6b8a0f2cd7930a15b6c4",
+    "input/w2g_1.pdf": "a650b832f682301dc837b0a643dde578ea9f9647042ff3c50e716a3ac6b14fd6",
+    "output.xml": "adaf4ff0f824b06a58377a3efbe6ff8218f3cdb7849b7adffea32e29c4cf1baa"
+  },
+  "ty25-ca-008": {
+    "input/1040_2024.pdf": "fd8fdd0f459d6bcad4a79dc03d4634d1ba13f191550b75aa618e83f12a9c1823",
+    "input/1098_1.pdf": "94344bbd6dc0f2508df2404f490d069e3064d0afe4d85b0791c02e29377ad868",
+    "input/1098t_1.pdf": "43de187404c5b6ebf174de9e46f724cb5af6f8e78d7d61da25f2ab1f9137d22d",
+    "input/1099div_1.pdf": "d1dc3127cbd6f732821966b9f1b86208e79194d0b3fefafdbcf2ed7ac26f15e6",
+    "input/1099misc_1_schedule-c-1-abc.pdf": "799be6c3df12c6cb3eb066d6bfe2131749e556dac5a0b1b2f3898085a71cbaaa",
+    "input/1099misc_2_schedule-c-1-abc.pdf": "07ffcbbc5b836fc0f67da6c1f712c15ae5a9a1d774848877b4037588031e9274",
+    "input/1099misc_3_schedule-c-2-accounting.pdf": "f430e290a3393986e74f11c235bfb870ba4cde588d3f933dc010c80889fe9e28",
+    "input/1099misc_4_schedule-c-2-accounting.pdf": "830484a5142bd86cd9cdd7767ee508d575c2da5b23ea176deeddcf64ee916ed8",
+    "input/1099misc_5_schedule-c-3-spoetzel-brew-distribution.pdf": "b5f32da493808030ec7e64ffee68c3a575a2069117ce31ad45a7c782745e7176",
+    "input/1099r_1.pdf": "2748b90e08bae0dc95112f6a423331c2c6a20ee72098fd14edbecb037ce31d38",
+    "input/1099r_2.pdf": "5328681eb92a8cf55aac0ad3b492f69b82d61b7ad84e1f845bb581ae0fcbaa90",
+    "input/1099r_3.pdf": "506cd6ed4883dd3800c2f040d7342def83d4555b9490a37ab263dcd52eda9d77",
+    "input/1099r_4.pdf": "d603bce63cb9e24692acfbd0101d87532d24468283a316753d0c439783605baf",
+    "input/1099r_5.pdf": "52506631dc0120edef387687077827947344cc7e021f2731e4400130c41535f9",
+    "input/1099sa_1.pdf": "74e736b718f11e277e496ba3c8d53ff6dd9bd609e18ab674845e944dcb4d4dbf",
+    "input/remaining_data.json": "59a28f212f7d107f3a60e77b80cde010dade0c6e0255f086266cecc3c6977777",
+    "input/w2_1.pdf": "ab9b8b7d6a4bd21bd4519a4a5a710f0038f05fb1424d6b8a0f2cd7930a15b6c4",
+    "input/w2g_1.pdf": "a650b832f682301dc837b0a643dde578ea9f9647042ff3c50e716a3ac6b14fd6",
+    "output.xml": "1bbd52cde437044ed709deb31e272e8f3c58c70d752981be171ae21620a04461"
+  },
+  "ty25-ca-009": {
+    "input/1040_2024.pdf": "5283950e1a047cd043e45c815ed24a1fd4383fd935c1078d662f0032e20d6851",
+    "input/1099b_1.pdf": "6874956949c41a328ede12009d5375a48b28535626ed0df52d8301ccead0feae",
+    "input/1099div_1.pdf": "8cedd3fee7dd2cd73ac5ba0ba3091c13598e46cf3ba6587b4115290f81d9364d",
+    "input/1099int_1.pdf": "249189423ceb00ee1ba06ac9bd03b484dfddae52f2c5fcc94fe5e932d719bfea",
+    "input/1099r_1.pdf": "a5bcb7c4d7bc272e2fb0577b46a4a3d3f1a40021126f0d3d3177067734b36578",
+    "input/1099sa_1.pdf": "35f58f3746b67baebaf0e342b4687fe448e0daa0b1a97146c091188e0723d161",
+    "input/1099sa_2.pdf": "c8a4a817c3a911d80b0bfd4441e7dac8605c7274adca4790fca417b449286f55",
+    "input/remaining_data.json": "2080e95324a5632d4024078b9dc3b543bda3457c1796136a0486e4552bb58042",
+    "input/w2_1.pdf": "689af131da942c45292d4dd5974fd930fe462b5b2f9829149f86cca1eb80e351",
+    "output.xml": "cbde3c8d1efbaf8d4fcbcde6fd480d546d84640c21f036f2dd13d4bf18908f1a"
+  },
+  "ty25-ca-010": {
+    "input/1040_2024.pdf": "de76264c24d110fbf4ad732917d6310a6eb997a7377c1e92133ae323951e1d8f",
+    "input/remaining_data.json": "37e6306b776a5ab2686f2cdd0a66344c9041e9e8096916c40929382a8a78acc8",
+    "input/w2_1.pdf": "d2c7e8162eef0ad51433b5a0a5f17838394e63e95602d7f1c41aed74678474fc",
+    "output.xml": "62a9e561ad36b4ad8486b7f83d698b1a2945b23ddb8c407f654c77e0241a39b3"
+  },
+  "ty25-us-001": {
+    "input/1040_2024.pdf": "46624a95e20b59345e247aaca4fa69de58ee570373dce896436500f899eb4a37",
+    "input/1098_1.pdf": "ad7bd03ff4795365433d6e8cc04c0774fb301a018f5b02b68316a387d77591d2",
+    "input/1099b_1.pdf": "72958c5bfcc7897e1b76a32cd2e8a81f4a922838744cdb55d631471115f30d6c",
+    "input/remaining_data.json": "58470490a3a038b77322232a9a229db7ef335c559714614c2c8a32e3d94df69d",
+    "input/w2_1.pdf": "0aef23f0d78a5591cc1fea21627139163374b86ff4e68443ee4f592d890f5be7",
+    "output.xml": "24d7bebaa5b64f1ad80795dc6e3b9061bd76f1ec4749070dea1ed291dec61dc0"
+  },
+  "ty25-us-002": {
+    "input/1040_2024.pdf": "12618072ae8917e521cf8f66a1b3f3a11c20faf7bb1ee05e2d173ca53e9febba",
+    "input/1098_1.pdf": "2f56a2b14d3d9c17476c18fea55091e476270587beafd0608e0f5de1ccb7ad1a",
+    "input/remaining_data.json": "400e3be82c1fd6768c8ac95ce93882cba16f5e8c03e7ab0829f96c997b2d9ec9",
+    "input/w2_1.pdf": "fdc195d0597755bfc03d96d2bb178aaee952f234c83c67682179a477129814c0",
+    "output.xml": "4fa95b38c80dfc30ae3266b64c75b6c79f000db0b819a982bcc99850aa59bc88"
+  },
+  "ty25-us-003": {
+    "input/1040_2024.pdf": "6fd9ce10ca139cc96dab947e81e10c54a845e070d61ecb82f61d42b04b107ab7",
+    "input/1099r_1.pdf": "04ad29d5c56ee5d345988bdb1cc8e71a462434a140874fe61674c82a8d53edd2",
+    "input/1099r_2.pdf": "9ff0b0ea5fd434b50f7468d86119304c4c1b13b71f7228e9abf0f403d39326ab",
+    "input/1099r_3.pdf": "20796c8673de8980bcc48c63d35bd554a8d95f1c154f79c1472fa7a821976cf5",
+    "input/1099r_4.pdf": "d7593e69f6c39444b8629fae8d74dcb7d54a7bd1afac2030933d0de81d54f232",
+    "input/remaining_data.json": "aa82141f1ebb68becd6f36ca85cd4b65efad6e32129db52dc0569acdcb64e106",
+    "input/w2_1.pdf": "9392b997dcb528889ec96d20daf68f7378cd3a49a3b0e55cdb0cb25219bb5f25",
+    "output.xml": "1d7803c864a6bf5b2d091ccd9f62b8ad41b6221004d09a9d65d79e6290658b72"
+  },
+  "ty25-us-004": {
+    "input/1040_2024.pdf": "001739c2293dcfc9d1b0592dcc5fc6c56519f614e8aff059495a15000850e986",
+    "input/1099b_1.pdf": "3aae0ab55ff7b25e7c60d8f3836b57a0fcb46b04356b8d017ad948e6aed4cbb6",
+    "input/1099div_1.pdf": "96961c7f43558888c34a400049f7ccc94b6a756f62818f5bcf9391f29e2f746a",
+    "input/1099int_1.pdf": "509f5de06512f2c1712631bf93877a917d4bde9d2862e5b00ba51a936bf6181f",
+    "input/remaining_data.json": "a15228da01afd89b28a16e439f009fa0c667b638db1fabdfd0e755cf115586a5",
+    "input/w2_1.pdf": "c2766f71f4fc6ad38840e8e6125baa8c51d0983f8aefa8445ae7cd7be1c65fb5",
+    "input/w2_2.pdf": "111cba94fed25b60bc3cf6cb08c0d8320c724f26dad519c5b6a2a3f6fba72e3d",
+    "output.xml": "74928b1c2afea1d504622423afa6c27fe9f4cceedf0c173e6737c7ae9670c85e"
+  },
+  "ty25-us-005": {
+    "input/1040_2024.pdf": "8ce472124f9947522ec215a5e721afe2b554ea76fc490133335dbaba553507c4",
+    "input/1099div_1.pdf": "7f3ff21787b66c586419da64450ffe9cc47a77d86df1dcd579248da4bf138212",
+    "input/1099int_1.pdf": "d22c9b69b630f42c8cc46e812c0c4e93ebfc1cbaf5caa187cc355b1c9214f764",
+    "input/remaining_data.json": "e1580907a69652ead5dfcda847529b5c858cbb2a6fbb93f20707f18bf143c440",
+    "input/w2_1.pdf": "e18be4dc8d5fdf256eb0143fa141af10c4e6858d2ece21e45152e5e12bac11fe",
+    "output.xml": "933670280c4ba58dea3cdf9cb0ca66d2c2ad0c71696d4e7935e982601a8ae547"
+  },
+  "ty25-us-006": {
+    "input/1040_2024.pdf": "6440e73625578fb7df8e079e718f3f8c0919fcc2fb16bff6588e79c0ef2f1187",
+    "input/1099div_1.pdf": "13936184011e5ef0c894749b9dc345f0cd1dfc86126928f6115177829cecfd0b",
+    "input/1099int_1.pdf": "1b7578d552365dee0495056d4fdf2749f823c431501e5187f0fd64cd87bfde06",
+    "input/remaining_data.json": "546df8ac513de6e57b71f87986f7a9cfd065f593fbf1c4d6fc93b16250e02a9a",
+    "input/w2_1.pdf": "4a2847d492cac311ea59e6fa730bc7329c7d34cebf2a2f8545834ff4c8c43fc8",
+    "input/w2g_1.pdf": "2f23668d3a7cad378bc4d387aa60e9452faac40efee09bb0229fddf0005dca41",
+    "output.xml": "b6fee8bd7cde52f70be9b41c3a4de1e040a63efedaba08b5f0d4bc231b4e9983"
+  },
+  "ty25-us-007": {
+    "input/1040_2024.pdf": "ef75b4c420516030a59d54ab647cbd9fc252a4c42a18f261b5ed3370fce5eef3",
+    "input/1098_1.pdf": "b0bf762c915948ae258cfa013a30d93ff0cd10273d631b12475808050fd5ce81",
+    "input/1099b_1.pdf": "12caf486fffbc462b43cc10938c9baa0f41c4a7204e90305da1498e0d4904539",
+    "input/1099b_2.pdf": "ec1c34050ae5662bed426e0b2352bd2653613c8ecb5dbc049ece61a9a224d060",
+    "input/1099div_1.pdf": "b6b020640c30ee1ac649f3a7b17dba10e67ce32bb14a8716ea7a47fbc9835abf",
+    "input/1099int_1.pdf": "7ba369836471e949e257f5a6e5674cc2af9b3389e3840ca684393ef96147fad3",
+    "input/remaining_data.json": "c3054ddcac77201ad6c7a561b17dfcb042f58a478b35f6ae18868dac04856874",
+    "input/w2_1.pdf": "54f69e5feedc8c3ff24f827e63063384f5650ce7f788378eef75709bb677fcff",
+    "output.xml": "3e09d4f47c77f7466b9291f50ad0d3f18b67df819da09c08d64de4ca54010ca3"
+  },
+  "ty25-us-008": {
+    "input/1040_2024.pdf": "179eff4da2044e5a9939dd846001418e5fcbb1129bc13fe5dcd43f3e5fc46bf5",
+    "input/1099nec_1.pdf": "e2f9eaacce049bde60690013adc2cf5106aa8f8ac9cd9fd8a1687848de3847c7",
+    "input/remaining_data.json": "d3fb3cce3ada38bbef47fde9cfd1b1013d2d830cfd60e383b78e0b70211ba729",
+    "input/w2_1.pdf": "69b6f91a2e96260dc701a57699256b812cf939a4a0e31681da1047759d3d7893",
+    "output.xml": "276e9d5343919e884bb5724e7b188c74f17057aabe2f12356bd9ca8bae2e89aa"
+  },
+  "ty25-us-009": {
+    "input/1040_2024.pdf": "9ac710c67269721dea80b699754dcc5f8beac038d3cbea6a69e213683461ed02",
+    "input/1099div_1.pdf": "94c66c9b5e8a7846bea5fa202ce1ece3056905e64468d7120a74bdec71a7dd0b",
+    "input/1099int_1.pdf": "21b260cae01820822f2df92ddca55130450642b829167b4ed05eafca28ab67cc",
+    "input/remaining_data.json": "13dcfb2487660eb1e04ef280ddf0b53351b32dadbe20fccfcf4141a868844afb",
+    "input/w2_1.pdf": "6f45de868472dbb944ce7cfc07d83ccb9565a71802f32d586376395352c39ce9",
+    "output.xml": "c0e47cbdf4e0b193e641f83e58f6faf7e5697ba1ca1914734636e1bc705a7eb7"
+  },
+  "ty25-us-010": {
+    "input/1040_2024.pdf": "175be9cecf5260ec8eb62baf67310713ba0c0de5d800742e425734e85e54f3f2",
+    "input/1099int_1.pdf": "994b83e16633fd8bb47f6a332c924d52003c374dd7f7362d22e44c5a483d2db8",
+    "input/1099r_1.pdf": "43500eed9c51f84b18770f794c53c27bc0a643a0d032ccd1dd5dd9bf377f8927",
+    "input/remaining_data.json": "275fc9be6c7bdf8e14bca42a41c69a50d15eb4f5b2edf3c2372765454668facb",
+    "input/w2_1.pdf": "ec7325382fc9f509349060829e087d35024518ca64ac60c165ba59d0936df4c4",
+    "output.xml": "9b04aaa3549e91853efeb411247df2cfa8174d94ea12e248a5ef9471f354c864"
+  }
+}

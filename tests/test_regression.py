@@ -1,5 +1,6 @@
 import json
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -228,3 +229,11 @@ def test_load_matched_lines_requires_evaluation_markers_and_matches(tmp_path, pa
     path.write_text(json.dumps(payload))
     with pytest.raises(ValueError):
         load_matched_lines(path)
+
+
+def test_ci_keeps_no_ty24_runner_output():
+    workflow = (
+        Path(__file__).parents[1] / ".github" / "workflows" / "compare.yml"
+    ).read_text()
+    job = workflow[workflow.index("compare:") : workflow.index("compare-ty25:")]
+    assert job.count(">/dev/null 2>&1") == 2

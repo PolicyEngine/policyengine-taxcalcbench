@@ -175,7 +175,10 @@ def model_amount(line: Line, result: Any) -> float:
 
 def read_expected(xml_bytes: bytes, *, source: str = "output.xml") -> dict[str, int]:
     """Read explicitly reported dollar amounts from the TY24 reference return."""
-    root = ElementTree.fromstring(xml_bytes)
+    try:
+        root = ElementTree.fromstring(xml_bytes)
+    except (ElementTree.ParseError, LookupError):
+        raise ValueError(f"Invalid XML in {source}") from None
     forms = root.findall("ReturnData/IRS1040")
     if (
         root.tag != "Return"
@@ -192,8 +195,8 @@ def read_expected(xml_bytes: bytes, *, source: str = "output.xml") -> dict[str, 
             raise ValueError(f"Duplicate {line.xml_tag} in {source}")
         try:
             expected[line.number] = int(elements[0].text or "")
-        except ValueError as error:
-            raise ValueError(f"Invalid {line.xml_tag} in {source}") from error
+        except ValueError:
+            raise ValueError(f"Invalid {line.xml_tag} in {source}") from None
     return expected
 
 
